@@ -328,7 +328,15 @@ async function refresh({ zoom = false } = {}) {
   mds.set({ n: v.n, xy: v.mds, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), visible: visIdx, ref: idx.get(S.refKey) ?? -1 });
 }
 
-$('optBg').addEventListener('change', () => { viewer.setBackground($('optBg').checked ? '#ffffff' : '#0F2F44'); viewer.render(); });
+function applyBackground(hex) {
+  viewer.setBackground(hex);
+  document.querySelector('.center').dataset.bg = hex === '#ffffff' ? 'light' : 'dark';
+  try { localStorage.setItem('viewerBg', hex); } catch { /* storage unavailable */ }
+  viewer.render();
+}
+$('optBg').addEventListener('change', () => applyBackground($('optBg').value));
+{ let saved = null; try { saved = localStorage.getItem('viewerBg'); } catch { /* ignore */ }
+  if (saved && [...$('optBg').options].some((o) => o.value === saved)) { $('optBg').value = saved; applyBackground(saved); } }
 ['optLig', 'optAdd', 'optCtx', 'optLab'].forEach((id) => $(id).addEventListener('change', () => {
   viewer.setOption({ optLig: 'ligands', optAdd: 'additives', optCtx: 'context', optLab: 'labels' }[id], $(id).checked); viewer.render();
 }));

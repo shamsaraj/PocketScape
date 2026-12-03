@@ -105,6 +105,13 @@ body:not(.pocket) .pocket-only { display: none; }
 .bar { height: 6px; background: rgba(255, 255, 255, .08); border-radius: 3px; overflow: hidden; }
 .bar span { display: block; height: 100%; width: 0; background: var(--aqua); transition: width .15s; }
 
+/* light viewer background (default) */
+.center[data-bg=light] { background: #fff; }
+.center[data-bg=light] .welcome h1 { color: var(--ink); }
+.center[data-bg=light] .welcome p { color: #3F5866; }
+.center[data-bg=light] .chipbtn { color: var(--ink); background: #fff; border-color: #9DB5BF; }
+.center[data-bg=light] .chipbtn:hover { border-color: var(--sea); color: var(--sea); }
+
 /* right */
 .cov { width: 100%; height: 72px; cursor: crosshair; }
 .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

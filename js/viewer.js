@@ -16,7 +16,7 @@ const hexNum = (h) => parseInt(h.replace('#', ''), 16);
 export class EnsembleViewer {
   constructor(el, { onPick, onHover } = {}) {
     this.el = el;
-    this.bg = '#0F2F44';
+    this.bg = '#ffffff';
     this.v = $3Dmol.createViewer(el, { backgroundColor: this.bg, antialias: true });
     this.models = new Map();   // key -> model
     this.keyOfModel = new Map(); // model id -> key

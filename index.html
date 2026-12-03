@@ -38,7 +38,7 @@
     </section>
   </aside>
 
-  <section class="center">
+  <section class="center" data-bg="light">
     <div id="modebar" class="modebar hidden"></div>
     <div id="viewer" class="viewer"></div>
     <div id="welcome" class="welcome">
@@ -52,7 +52,7 @@
       <label><input type="checkbox" id="optAdd"> Additives</label>
       <label class="pocket-only"><input type="checkbox" id="optCtx"> Cartoon</label>
       <label class="pocket-only"><input type="checkbox" id="optLab" checked> Labels</label>
-      <label><input type="checkbox" id="optBg"> White background</label>
+      <label>Background <select id="optBg" class="mini" aria-label="Viewer background"><option value="#ffffff">White</option><option value="#0F2F44">Dark blue</option><option value="#000000">Black</option></select></label>
       <button class="btn-sm" id="btnZoom">Reset view</button>
     </div>
     <div id="tip" class="tip hidden"></div>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ensemble Explorer · MolSpur</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<script src="lib/3Dmol-min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">Ensemble Explorer</span><span class="ver" id="ver"></span></div>
+  <form id="qform" class="qform" autocomplete="off">
+    <input id="q" type="text" spellcheck="false" placeholder="UniProt accession, PDB ID or gene name — e.g. P00519, 2HYY, ABL1" aria-label="Query">
+    <button type="submit" class="btn">Search</button>
+  </form>
+  <a class="by" href="https://molspur.de" target="_blank" rel="noopener">MolSpur</a>
+</header>
+
+<main class="app">
+  <aside class="left panel">
+    <section id="dataset" class="card">
+      <h2>Dataset</h2>
+      <div id="dsBody" class="muted">Search for a protein to start.</div>
+    </section>
+    <section id="objectsCard" class="card grow">
+      <div class="card-head"><h2>Objects</h2><span id="objCount" class="muted small"></span></div>
+      <div class="obj-actions">
+        <button class="btn-sm" id="showReps" title="Show one representative (medoid) per cluster">Representatives</button>
+        <button class="btn-sm" id="showAll">All</button>
+        <button class="btn-sm" id="showNone">None</button>
+        <input id="objFilter" class="mini" placeholder="filter…" aria-label="Filter objects">
+      </div>
+      <div id="objects" class="objects"></div>
+    </section>
+  </aside>
+
+  <section class="center">
+    <div id="modebar" class="modebar hidden"></div>
+    <div id="viewer" class="viewer"></div>
+    <div id="welcome" class="welcome">
+      <h1>Conformational landscape of a protein in the PDB</h1>
+      <p>Enter a UniProt accession, a PDB ID or a gene name. All PDB chains of that protein are fetched, superposed in UniProt numbering and clustered by conformation. Click a ligand or residue (or type one on the right) to re-cluster on the local pocket.</p>
+      <p class="examples">Try: <button class="link ex" data-q="P00519">P00519 (ABL1)</button> <button class="link ex" data-q="2HYY">2HYY</button> <button class="link ex" data-q="P24941">P24941 (CDK2)</button> <button class="link ex" data-q="KRAS">KRAS</button></p>
+    </div>
+    <div class="vtools">
+      <label><input type="checkbox" id="optLig" checked> Ligands</label>
+      <label><input type="checkbox" id="optAdd"> Additives</label>
+      <label class="pocket-only"><input type="checkbox" id="optCtx"> Cartoon</label>
+      <label class="pocket-only"><input type="checkbox" id="optLab" checked> Labels</label>
+      <button class="btn-sm" id="btnZoom">Reset view</button>
+    </div>
+    <div id="tip" class="tip hidden"></div>
+    <div id="status" class="status hidden"><div class="bar"><span id="statusBar"></span></div><div id="statusText"></div></div>
+  </section>
+
+  <aside class="right panel">
+    <section class="card" id="regionCard">
+      <div class="card-head"><h2>Region</h2><span class="muted small">drag to select</span></div>
+      <canvas id="cov" class="cov"></canvas>
+      <div class="row">
+        <label>UniProt <input id="rLo" type="number" class="num"> – <input id="rHi" type="number" class="num"></label>
+        <label title="Use this chain as the superposition reference">Ref <select id="refSel" class="mini"></select></label>
+        <button class="btn-sm" id="rApply">Apply</button>
+      </div>
+      <div id="regionInfo" class="muted small"></div>
+    </section>
+
+    <section class="card" id="clusterCard">
+      <div class="card-head"><h2 id="clTitle">Clusters</h2><span id="clInfo" class="muted small"></span></div>
+      <div class="row">
+        <label class="grow">Cut at <b id="thrVal">1.5</b> Å RMSD <input id="thr" type="range" min="0.2" max="6" step="0.1" value="1.5"></label>
+      </div>
+      <div class="plots">
+        <div><canvas id="heat" class="sq"></canvas><div class="cap">RMSD matrix (dendrogram order)</div></div>
+        <div><canvas id="mds" class="sq"></canvas><div class="cap">Conformational map (MDS)</div></div>
+      </div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <section class="card" id="pocketCard">
+      <div class="card-head"><h2>Pocket</h2><span class="muted small">click in 3D or type</span></div>
+      <form id="pform" class="row" autocomplete="off">
+        <input id="psel" class="grow" placeholder="STI · T315 · 2HYY_A:STI" aria-label="Pocket selection">
+        <button class="btn-sm" type="submit">Analyse</button>
+      </form>
+      <div class="row small">
+        <label>Within <input id="pCut" type="number" class="num" value="6" min="3" max="12" step="0.5"> Å</label>
+        <label>Fit <select id="pFit" class="mini"><option value="pocket">pocket backbone</option><option value="global">global frame</option></select></label>
+      </div>
+      <div class="row small">
+        <label>Min. complete <input id="pMin" type="number" class="num" value="60" min="0" max="100" step="5"> %</label>
+        <label title="Pocket = residues near any copy of this ligand code in the ensemble"><input type="checkbox" id="pUnion"> all copies</label>
+      </div>
+      <div id="pocketInfo" class="small"></div>
+    </section>
+
+    <section class="card">
+      <h2>Export</h2>
+      <div class="row wrap">
+        <button class="btn-sm" id="exCsv">Clusters CSV</button>
+        <button class="btn-sm" id="exPml">PyMOL script</button>
+        <button class="btn-sm" id="exMat">RMSD matrix</button>
+        <button class="btn-sm" id="exPng">Image</button>
+      </div>
+      <div class="muted small foot">Data: RCSB PDB (CC0), UniProt (CC BY 4.0). Viewer: 3Dmol.js (BSD). <button class="link small" id="clearCache">Clear download cache</button></div>
+    </section>
+  </aside>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

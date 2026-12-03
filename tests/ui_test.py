@@ -1,0 +1,78 @@
+"""Headless-Chrome UI test with RCSB/UniProt answered from local fixtures.
+usage: python3 tests/ui_test.py FIXTURE_DIR OUT_DIR   (app served at http://localhost:8765)"""
+import json, gzip, sys, os, re
+from playwright.sync_api import sync_playwright
+
+FIX, OUT = sys.argv[1], sys.argv[2]
+os.makedirs(OUT, exist_ok=True)
+ents = json.load(open(f"{FIX}/entities.json")); structs = json.load(open(f"{FIX}/structures.json"))
+uni = open(f"{FIX}/uniprot_P00519.json").read()
+
+def entry(pid):
+    s = structs.get(pid, {}); m = (s.get("experimental_methods") or [""])[0]
+    return {"rcsb_id": pid, "struct": {"title": s.get("title")}, "exptl": [{"method": m}],
+            "rcsb_entry_info": {"resolution_combined": [s["resolution_angstrom"]] if s.get("resolution_angstrom") else None,
+                                "experimental_method": "X-ray" if "X-RAY" in m else "NMR" if "NMR" in m else "EM" if "ELECTRON" in m else "Other",
+                                "deposited_atom_count": None},
+            "rcsb_accession_info": {"initial_release_date": s.get("initial_release_date")},
+            "polymer_entities": [{"rcsb_polymer_entity": {"pdbx_description": r.get("description")},
+                "rcsb_polymer_entity_container_identifiers": {"entity_id": r["entity_id"], "asym_ids": r["asym_ids"], "auth_asym_ids": r["auth_asym_ids"], "uniprot_ids": r.get("uniprot_ids") or []},
+                "rcsb_polymer_entity_align": [{"reference_database_name": "UniProt", "reference_database_accession": u["accession"],
+                    "aligned_regions": u["regions"]} for u in (r.get("uniprot_aligned_regions") or [])]} for r in ents[pid]["records"]],
+            "nonpolymer_entities": [{"nonpolymer_comp": {"chem_comp": {"id": "STI", "name": "IMATINIB"}}}] if pid in ("2HYY", "3PYY") else []}
+
+def route(r):
+    url = r.request.url
+    if "rest.uniprot.org" in url:
+        return r.fulfill(status=200, content_type="application/json", body=uni if "/search" not in url else json.dumps({"results": [json.loads(uni)]}))
+    if "search.rcsb.org" in url:
+        return r.fulfill(status=200, content_type="application/json", body=json.dumps({"result_set": [{"identifier": k} for k in ents]}))
+    if "data.rcsb.org/graphql" in url:
+        ids = json.loads(r.request.post_data)["variables"]["ids"]
+        return r.fulfill(status=200, content_type="application/json", body=json.dumps({"data": {"entries": [entry(i) for i in ids if i in ents]}}))
+    m = re.search(r"files\.rcsb\.org/download/(\w{4})\.cif\.gz", url)
+    if m:
+        return r.fulfill(status=200, content_type="application/gzip", body=gzip.compress(open(f"{FIX}/rcsb_pdb/{m.group(1)}.cif", "rb").read()))
+    return r.abort()
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
+    pg = b.new_page(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+    errs = []
+    pg.on("console", lambda m: errs.append(m.text) if m.type in ("error",) else None)
+    pg.on("pageerror", lambda e: errs.append("PAGEERROR " + str(e)))
+    pg.context.route(re.compile(r"^https://"), route)
+    pg.goto("http://localhost:8765/?q=P00519")
+    pg.wait_for_selector("#loadBtn", timeout=20000)
+    print("dataset:", pg.inner_text("#dsBody").replace("\n", " | ")[:300])
+    pg.screenshot(path=f"{OUT}/1_dataset.png")
+    pg.click("#loadBtn")
+    pg.wait_for_selector("#objects .obj", timeout=60000)
+    pg.wait_for_timeout(1500)
+    print("load:", pg.inner_text("#loadInfo"), "|", pg.inner_text("#regionInfo"))
+    print("clusters:", pg.inner_text("#clInfo"), "| legend:", pg.inner_text("#legend").replace("\n", " "))
+    pg.screenshot(path=f"{OUT}/2_global.png")
+    # threshold
+    pg.eval_on_selector("#thr", "e => { e.value = 1.0; e.dispatchEvent(new Event('input')); }")
+    pg.wait_for_timeout(500); print("cut 1.0:", pg.inner_text("#clInfo"))
+    # pocket by typed ligand code
+    pg.fill("#psel", "STI"); pg.press("#psel", "Enter")
+    pg.wait_for_selector("#modebar >> text=Back to global", timeout=30000)
+    pg.wait_for_timeout(1500)
+    print("pocket:", pg.inner_text("#modebar").replace("\n", " ")[:260])
+    print("pocket clusters:", pg.inner_text("#clInfo"))
+    heads = pg.eval_on_selector_all(".cl-head", "els => els.map(e => e.innerText.replace(/\\n/g,' '))")
+    print("groups:", heads)
+    pg.screenshot(path=f"{OUT}/3_pocket.png")
+    # show all in pocket view
+    pg.click("#showAll"); pg.wait_for_timeout(2500); pg.screenshot(path=f"{OUT}/4_pocket_all.png")
+    # residue selection
+    pg.fill("#psel", "T315"); pg.press("#psel", "Enter"); pg.wait_for_timeout(2500)
+    print("residue pocket:", pg.inner_text("#modebar").split("\n")[1][:160])
+    with pg.expect_download() as d: pg.click("#exPml")
+    pml = open(d.value.path()).read(); print("pml lines:", len(pml.splitlines())); open(f"{OUT}/export.py", "w").write(pml)
+    with pg.expect_download() as d: pg.click("#exCsv")
+    print("csv head:", open(d.value.path()).read().splitlines()[:3])
+    pg.click("#backGlobal"); pg.wait_for_timeout(800); print("back:", pg.inner_text("#clTitle"))
+    print("console errors:", errs[:10])
+    b.close()

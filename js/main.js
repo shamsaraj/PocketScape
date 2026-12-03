@@ -2,7 +2,7 @@
 import { cutTree, medoids } from './cluster.js';
 import { EnsembleViewer } from './viewer.js';
 import { CoverageTrack, Heatmap, Scatter } from './plots.js';
-import { VERSION } from './version.js';
+import { VERSION, TOOL_NAME } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,6 +10,8 @@ const PALETTE = ['#23958E', '#E07A2F', '#5B6CC9', '#C8476B', '#7FAE2E', '#9B59B6
 const GREY = '#B4C0C6';
 const clusterColor = (c) => PALETTE[c % PALETTE.length];
 $('ver').textContent = 'v' + VERSION;
+$('toolName').textContent = TOOL_NAME;
+document.title = `${TOOL_NAME} | MolSpur tools`;
 
 // ------------------------------------------------------------------ worker RPC
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -326,6 +328,7 @@ async function refresh({ zoom = false } = {}) {
   mds.set({ n: v.n, xy: v.mds, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), visible: visIdx, ref: idx.get(S.refKey) ?? -1 });
 }
 
+$('optBg').addEventListener('change', () => { viewer.setBackground($('optBg').checked ? '#ffffff' : '#0F2F44'); viewer.render(); });
 ['optLig', 'optAdd', 'optCtx', 'optLab'].forEach((id) => $(id).addEventListener('change', () => {
   viewer.setOption({ optLig: 'ligands', optAdd: 'additives', optCtx: 'context', optLab: 'labels' }[id], $(id).checked); viewer.render();
 }));
@@ -410,7 +413,7 @@ $('exPml').addEventListener('click', () => {
   for (const key of keys) { const c = S.chainByKey.get(key); if (!byPdb.has(c.pdb)) byPdb.set(c.pdb, []); byPdb.get(c.pdb).push(c); }
   const mat = (t) => `[${[...t.R.slice(0, 3), t.t[0], ...t.R.slice(3, 6), t.t[1], ...t.R.slice(6, 9), t.t[2], 0, 0, 0, 1].map((x) => +x.toFixed(6)).join(', ')}]`;
   const L = [
-    `# Ensemble Explorer v${VERSION} -- ${S.acc} (${S.info?.id || ''}), ${new Date().toISOString().slice(0, 10)}`,
+    `# ${TOOL_NAME} v${VERSION} -- ${S.acc} (${S.info?.id || ''}), ${new Date().toISOString().slice(0, 10)}`,
     `# ${v.kind === 'pocket' ? `Pocket clusters: ${S.pocket.label}, cut ${S.thr.pocket} A` : `Global clusters: UniProt ${S.global.region.lo}-${S.global.region.hi}, cut ${S.thr.global} A`}`,
     '# In PyMOL:  run this_file.py   (fetches the entries from the PDB; needs internet)',
     'from pymol import cmd, util', '',

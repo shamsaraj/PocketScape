@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ensemble Explorer · MolSpur</title>
+<title>Ensemble Explorer | MolSpur tools</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
+<meta name="description" content="Collect every PDB structure of a protein, superpose them in UniProt numbering and cluster them by conformation, globally and around any pocket. Runs in your browser.">
 <script src="lib/3Dmol-min.js"></script>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">Ensemble Explorer</span><span class="ver" id="ver"></span></div>
+  <a class="brand" href="https://molspur.de" target="_blank" rel="noopener" aria-label="MolSpur home"><img src="logo-white.svg" alt="MolSpur" width="120" height="26"></a>
+  <span class="tool-name" id="toolName">Ensemble Explorer</span><span class="ver" id="ver"></span>
   <form id="qform" class="qform" autocomplete="off">
     <input id="q" type="text" spellcheck="false" placeholder="UniProt accession, PDB ID or gene name — e.g. P00519, 2HYY, ABL1" aria-label="Query">
     <button type="submit" class="btn">Search</button>
   </form>
-  <a class="by" href="https://molspur.de" target="_blank" rel="noopener">MolSpur</a>
+  <a class="tool-back" href="https://molspur.de" target="_blank" rel="noopener">molspur.de</a>
 </header>
 
 <main class="app">
@@ -42,13 +44,15 @@
     <div id="welcome" class="welcome">
       <h1>Conformational landscape of a protein in the PDB</h1>
       <p>Enter a UniProt accession, a PDB ID or a gene name. All PDB chains of that protein are fetched, superposed in UniProt numbering and clustered by conformation. Click a ligand or residue (or type one on the right) to re-cluster on the local pocket.</p>
-      <p class="examples">Try: <button class="link ex" data-q="P00519">P00519 (ABL1)</button> <button class="link ex" data-q="2HYY">2HYY</button> <button class="link ex" data-q="P24941">P24941 (CDK2)</button> <button class="link ex" data-q="KRAS">KRAS</button></p>
+      <p class="examples"><span>Try</span> <button class="chipbtn ex" data-q="P00519">ABL1 kinase</button> <button class="chipbtn ex" data-q="2HYY">2HYY</button> <button class="chipbtn ex" data-q="P24941">CDK2</button> <button class="chipbtn ex" data-q="KRAS">KRAS</button></p>
+      <p class="small">Structures are downloaded directly from RCSB PDB and protein names from UniProt; both receive your IP address for those downloads. All analysis runs in your browser.</p>
     </div>
     <div class="vtools">
       <label><input type="checkbox" id="optLig" checked> Ligands</label>
       <label><input type="checkbox" id="optAdd"> Additives</label>
       <label class="pocket-only"><input type="checkbox" id="optCtx"> Cartoon</label>
       <label class="pocket-only"><input type="checkbox" id="optLab" checked> Labels</label>
+      <label><input type="checkbox" id="optBg"> White background</label>
       <button class="btn-sm" id="btnZoom">Reset view</button>
     </div>
     <div id="tip" class="tip hidden"></div>
@@ -104,10 +108,12 @@
         <button class="btn-sm" id="exMat">RMSD matrix</button>
         <button class="btn-sm" id="exPng">Image</button>
       </div>
-      <div class="muted small foot">Data: RCSB PDB (CC0), UniProt (CC BY 4.0). Viewer: 3Dmol.js (BSD). <button class="link small" id="clearCache">Clear download cache</button></div>
     </section>
   </aside>
 </main>
+<footer class="tool-foot">
+  Made by <a href="https://molspur.de" target="_blank" rel="noopener">MolSpur</a> · Computational Hit Discovery · data from <a href="https://www.rcsb.org" target="_blank" rel="noopener">RCSB PDB</a> (CC0) and <a href="https://www.uniprot.org" target="_blank" rel="noopener">UniProt</a> (CC BY 4.0) · rendering by <a href="https://3dmol.org" target="_blank" rel="noopener">3Dmol.js</a> (<a href="lib/3Dmol-LICENSE.txt">BSD licence</a>) · <a href="https://molspur.de/impressum.html" target="_blank" rel="noopener">Legal notice</a> · <a href="https://molspur.de/datenschutz.html" target="_blank" rel="noopener">Privacy</a> · <button class="link" id="clearCache">Clear download cache</button>
+</footer>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

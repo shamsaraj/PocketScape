@@ -16,7 +16,8 @@ const hexNum = (h) => parseInt(h.replace('#', ''), 16);
 export class EnsembleViewer {
   constructor(el, { onPick, onHover } = {}) {
     this.el = el;
-    this.v = $3Dmol.createViewer(el, { backgroundColor: 'white', antialias: true });
+    this.bg = '#0F2F44';
+    this.v = $3Dmol.createViewer(el, { backgroundColor: this.bg, antialias: true });
     this.models = new Map();   // key -> model
     this.keyOfModel = new Map(); // model id -> key
     this.visible = new Set();
@@ -50,6 +51,8 @@ export class EnsembleViewer {
   setColors(map) { this.colors = map; }
   setMode(mode) { this.mode = mode; }
   setOption(k, v) { this.opts[k] = v; }
+  setBackground(hex) { this.bg = hex; this.v.setBackgroundColor(hex); }
+  get dark() { return this.bg !== '#ffffff'; }
 
   ligandResi(key, pocketOnly) {
     const ligs = this.ligInfo.get(key) || [];
@@ -93,7 +96,7 @@ export class EnsembleViewer {
       if (first) {
         const m = this.models.get(first);
         for (const a of m.selectedAtoms({ chain: 'A', resi: this.mode.residues, atom: 'CA' })) {
-          v.addLabel(`${a.resn}${a.resi}`, { position: { x: a.x, y: a.y, z: a.z }, fontSize: 11, fontColor: '#0F2F44', backgroundColor: '#ffffff', backgroundOpacity: 0.65, borderThickness: 0, inFront: true, showBackground: true });
+          v.addLabel(`${a.resn}${a.resi}`, { position: { x: a.x, y: a.y, z: a.z }, fontSize: 11, fontColor: this.dark ? '#ffffff' : '#0F2F44', backgroundColor: this.dark ? '#0F2F44' : '#ffffff', backgroundOpacity: 0.7, borderThickness: 0, inFront: true, showBackground: true });
         }
       }
     }

@@ -7,7 +7,7 @@ function setupCanvas(cv) {
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h };
 }
-const INK = '#0F2F44', MUTED = '#6b8290', RULE = '#D5E3E7';
+const INK = '#ffffff', MUTED = '#9FB9C2', RULE = 'rgba(143,224,213,0.25)';
 
 // ------------------------------------------------------------------ coverage track
 export class CoverageTrack {
@@ -32,8 +32,8 @@ export class CoverageTrack {
     const { lo, counts } = this.prof;
     let max = 1; for (const c of counts) max = Math.max(max, c);
     const base = h - 14;
-    if (this.sel) { ctx.fillStyle = 'rgba(111,208,198,0.25)'; ctx.fillRect(this.uToX(this.sel.lo), 0, Math.max(2, this.uToX(this.sel.hi) - this.uToX(this.sel.lo)), base); }
-    ctx.fillStyle = '#1F5A7D';
+    if (this.sel) { ctx.fillStyle = 'rgba(111,208,198,0.18)'; ctx.fillRect(this.uToX(this.sel.lo), 0, Math.max(2, this.uToX(this.sel.hi) - this.uToX(this.sel.lo)), base); }
+    ctx.fillStyle = '#8FE0D5';
     for (let i = 0; i < counts.length; i++) {
       if (!counts[i]) continue;
       const x = this.uToX(lo + i), hh = counts[i] / max * (base - 4);
@@ -44,14 +44,14 @@ export class CoverageTrack {
     const L = this.length || this.prof.hi;
     const step = L > 800 ? 200 : L > 300 ? 100 : 50;
     for (let u = step; u < L; u += step) { const x = this.uToX(u); ctx.fillText(String(u), x - 8, base + 2); }
-    if (this.sel) { ctx.strokeStyle = '#23958E'; ctx.lineWidth = 1.5; ctx.strokeRect(this.uToX(this.sel.lo), 0.75, this.uToX(this.sel.hi) - this.uToX(this.sel.lo), base - 1); ctx.lineWidth = 1; }
+    if (this.sel) { ctx.strokeStyle = '#6FD0C6'; ctx.lineWidth = 1.5; ctx.strokeRect(this.uToX(this.sel.lo), 0.75, this.uToX(this.sel.hi) - this.uToX(this.sel.lo), base - 1); ctx.lineWidth = 1; }
   }
 }
 
 // ------------------------------------------------------------------ color scale
 function viridisLike(t) {
-  // light (similar) -> dark (different), in brand hues
-  const stops = [[0, [243, 250, 249]], [0.25, [143, 224, 213]], [0.5, [35, 149, 142]], [0.75, [31, 90, 125]], [1, [15, 47, 68]]];
+  // bright (similar) -> dark (different), in brand hues, for the dark tool theme
+  const stops = [[0, [236, 250, 247]], [0.2, [143, 224, 213]], [0.45, [35, 149, 142]], [0.7, [31, 90, 125]], [1, [8, 24, 35]]];
   t = Math.max(0, Math.min(1, t));
   for (let i = 1; i < stops.length; i++) {
     if (t <= stops[i][0]) {
@@ -89,7 +89,7 @@ export class Heatmap {
     const img = ctx.createImageData(n, n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const v = Draw[order[i] * n + order[j]]; const o = 4 * (i * n + j);
-      if (v !== v) { img.data[o] = 220; img.data[o + 1] = 220; img.data[o + 2] = 220; }
+      if (v !== v) { img.data[o] = 70; img.data[o + 1] = 90; img.data[o + 2] = 104; }
       else { const c = viridisLike(v / vmax); img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; }
       img.data[o + 3] = 255;
     }
@@ -142,7 +142,7 @@ export class Scatter {
       ctx.fillStyle = colors[labels[i]] || '#999'; ctx.globalAlpha = visible.has(i) ? 1 : 0.55; ctx.fill(); ctx.globalAlpha = 1;
       if (visible.has(i)) { ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke(); ctx.lineWidth = 1; }
       if (i === ref) { ctx.strokeStyle = INK; ctx.beginPath(); ctx.arc(x, y, 8, 0, 2 * Math.PI); ctx.stroke(); }
-      if (i === this.hover) { ctx.strokeStyle = '#23958E'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * Math.PI); ctx.stroke(); ctx.lineWidth = 1; }
+      if (i === this.hover) { ctx.strokeStyle = '#8FE0D5'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * Math.PI); ctx.stroke(); ctx.lineWidth = 1; }
     }
   }
 }

@@ -2,7 +2,7 @@
 
 Browser tool that collects every PDB structure of one protein, superposes them in UniProt numbering and clusters them by conformation, globally and around any pocket (ligand or residue) you pick.
 
-Part of the MolSpur tool set. Version: see `VERSION` and `CHANGELOG.md`.
+https://molspur.de · Version: see `VERSION` and `CHANGELOG.md`.
 
 ## Run it locally
 

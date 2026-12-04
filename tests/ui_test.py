@@ -100,7 +100,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{OUT}/7_chart.png")
     # --- display options, one-entry style, 2D ligand
     pg.check("#opt2d"); pg.wait_for_timeout(2500)
-    print("2D:", pg.inner_text("#lig2dInfo")[:80], "| svg children:", pg.eval_on_selector("#lig2dSvg", "e => e.childElementCount"))
+    print("2D:", pg.inner_text("#lig2dInfo")[:90], "| options:", pg.eval_on_selector_all("#lig2dSel option", "els => els.map(e => e.textContent)")[:4], "| svg children:", pg.eval_on_selector("#lig2dSvg", "e => e.childElementCount"))
     pg.select_option("#repRes", "ballstick"); pg.wait_for_timeout(800)
     pg.click("#objects .obj:not(.dim) .sw >> nth=0"); pg.wait_for_selector("#objPop:not(.hidden)")
     pg.eval_on_selector("#popColor", "e => { e.value = '#ff00aa'; e.dispatchEvent(new Event('input', {bubbles: true})); }")

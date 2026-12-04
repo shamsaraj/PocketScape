@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-04)
+
+- 2D ligand panel: one menu item per ligand and entry ("STI · 2HYY_A"); the caption names the entry and links to the ligand and the entry at RCSB.
+
 ## 0.4.0 (2026-12-04)
 
 - Display card: representation for all entries: protein (cartoon, lines, sticks, ball and stick), pocket residues (sticks, lines, ball and stick), ligands (default, sticks, ball and stick, lines, spheres). Defaults unchanged.

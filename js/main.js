@@ -35,7 +35,7 @@ const S = {
   pending: null,              // edited pocket residue set (pocket mode)
   repAll: { prot: 'cartoon', res: 'sticks', lig: 'default' },   // display for all entries (defaults = original look)
   objStyle: new Map(),        // key -> {color, prot, res, lig}: overrides for one entry
-  lig2d: { on: false, comp: null }, compInfo: new Map(),
+  lig2d: { on: false, comp: null, item: null }, compInfo: new Map(),
 };
 const effColor = (key) => S.objStyle.get(key)?.color || S.colors.get(key) || GREY;
 const isStyled = (key) => { const o = S.objStyle.get(key); return !!(o && (o.prot || o.res || o.lig)); };
@@ -603,30 +603,37 @@ function loadSmilesDrawer() {
   });
   return smilesLib;
 }
-function shownLigandComps() {
-  const keys = [...S.visible];
-  const comps = new Map();
-  for (const key of keys) {
+// ligands in the shown entries, one item per entry (comp + chain object), e.g. "STI · 2HYY_A"
+function shownLigands() {
+  const out = [];
+  for (const key of [...S.visible].sort()) {
     const c = S.chainByKey.get(key); if (!c) continue;
     let idx = c.ligands.map((_, i) => i);
     if (S.mode === 'pocket' && S.pocket) idx = S.pocket.perChain[key]?.ligands || [];
-    for (const i of idx) { const L = c.ligands[i]; if (!L.additive && !comps.has(L.comp)) comps.set(L.comp, L.name); }
+    const seen = new Set();
+    for (const i of idx) { const L = c.ligands[i]; if (L.additive || seen.has(L.comp)) continue; seen.add(L.comp); out.push({ id: `${L.comp}|${key}`, comp: L.comp, key }); }
   }
-  return comps;
+  return out;
 }
 $('opt2d').addEventListener('change', () => { S.lig2d.on = $('opt2d').checked; $('lig2d').classList.toggle('hidden', !S.lig2d.on); if (S.lig2d.on) renderLig2d(); });
 $('lig2dClose').addEventListener('click', () => { S.lig2d.on = false; $('opt2d').checked = false; $('lig2d').classList.add('hidden'); });
-$('lig2dSel').addEventListener('change', () => { S.lig2d.comp = $('lig2dSel').value; renderLig2d(); });
+$('lig2dSel').addEventListener('change', () => { S.lig2d.item = $('lig2dSel').value; renderLig2d(); });
 let lig2dToken = 0;
 async function renderLig2d() {
   const token = ++lig2dToken;
   $('lig2d').style.bottom = `${(document.querySelector('.vtools')?.offsetHeight || 40) + 22}px`;
-  const comps = shownLigandComps();
+  const items = shownLigands();
+  const byId = new Map(items.map((x) => [x.id, x]));
   const pocketComp = S.mode === 'pocket' && S.pocket?.sel && (S.pocket.sel.comp || (S.pocket.sel.kind === 'ligand' && S.chainByKey.get(S.pocket.sel.key)?.ligands[S.pocket.sel.lig]?.comp));
-  if (!S.lig2d.comp || !comps.has(S.lig2d.comp)) S.lig2d.comp = (pocketComp && comps.has(pocketComp)) ? pocketComp : [...comps.keys()][0] || null;
-  $('lig2dSel').innerHTML = comps.size ? [...comps.keys()].map((c) => `<option ${c === S.lig2d.comp ? 'selected' : ''}>${esc(c)}</option>`).join('') : '<option>no ligand in the shown entries</option>';
+  if (!S.lig2d.item || !byId.has(S.lig2d.item)) {
+    const pref = pocketComp && (byId.get(`${pocketComp}|${S.pocket.sel.key}`) || items.find((x) => x.comp === pocketComp));
+    S.lig2d.item = (pref || items[0])?.id || null;
+  }
+  $('lig2dSel').innerHTML = items.length ? items.map((x) => `<option value="${esc(x.id)}" ${x.id === S.lig2d.item ? 'selected' : ''}>${esc(x.comp)} · ${esc(x.key)}</option>`).join('') : '<option>no ligand in the shown entries</option>';
   const svg = $('lig2dSvg'); svg.innerHTML = '';
-  if (!S.lig2d.comp) { $('lig2dInfo').textContent = ''; return; }
+  const cur = byId.get(S.lig2d.item);
+  if (!cur) { $('lig2dInfo').textContent = ''; return; }
+  S.lig2d.comp = cur.comp;
   const comp = S.lig2d.comp;
   try {
     if (!S.compInfo.has(comp)) {
@@ -637,7 +644,7 @@ async function renderLig2d() {
     const info = S.compInfo.get(comp);
     const SD = await loadSmilesDrawer();
     if (token !== lig2dToken) return;
-    $('lig2dInfo').innerHTML = `<b>${esc(comp)}</b> · ${esc((info.name || '').toLowerCase())}${info.formula ? ' · ' + esc(info.formula) : ''} · <a href="https://www.rcsb.org/ligand/${encodeURIComponent(comp)}" target="_blank" rel="noopener">RCSB</a>`;
+    $('lig2dInfo').innerHTML = `<b>${esc(comp)}</b> in <b>${esc(cur.key)}</b> · ${esc((info.name || '').toLowerCase())}${info.formula ? ' · ' + esc(info.formula) : ''} · <a href="https://www.rcsb.org/ligand/${encodeURIComponent(comp)}" target="_blank" rel="noopener">ligand</a> · <a href="https://www.rcsb.org/structure/${encodeURIComponent(cur.key.split('_')[0])}" target="_blank" rel="noopener">entry ${esc(cur.key.split('_')[0])}</a>`;
     if (!info.smiles) { $('lig2dInfo').innerHTML += '<br>No SMILES available for this component.'; return; }
     const w = svg.clientWidth || 244, h = svg.clientHeight || 200;
     const drawer = new SD.SvgDrawer({ width: w, height: h, padding: 8, compactDrawing: false, bondThickness: 2.2, fontSizeLarge: 14, fontSizeSmall: 9, fontFamily: '"Red Hat Text", system-ui, sans-serif',

@@ -1,6 +1,6 @@
-# Ensemble Explorer
+# PocketScape
 
-Browser tool that collects every PDB structure of one protein, superposes them in UniProt numbering and clusters them by conformation, globally and around any pocket (ligand or residue) you pick.
+Pocket conformations across the PDB. PocketScape collects every PDB structure of one protein, superposes them in UniProt numbering and clusters them by conformation: globally, and around any pocket you pick by clicking a ligand or residue. Runs entirely in the browser.
 
 https://molspur.de · Version: see `VERSION` and `CHANGELOG.md`.
 
@@ -11,6 +11,8 @@ Requires Python 3 (only to serve the files; all computation runs in the browser)
 ```bash
 python3 serve.py          # opens http://localhost:8765
 ```
+
+On a Mac you can also double-click `start.command` in Finder.
 
 Opening `index.html` directly from disk does not work: browsers block Web Workers and ES modules on `file://`.
 

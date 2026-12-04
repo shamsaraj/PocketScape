@@ -121,7 +121,7 @@ export async function searchEntries(acc) {
 }
 
 // ------------------------------------------------------------------ coordinate files + cache
-const DB_NAME = 'ensemble-explorer', STORE = 'cif';
+const DB_NAME = 'pocketscape', STORE = 'cif';
 let dbp = null;
 function db() {
   if (dbp) return dbp;

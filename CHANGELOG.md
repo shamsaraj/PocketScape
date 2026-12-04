@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (2026-12-04)
+
+- Renamed from Ensemble Explorer to PocketScape (download cache starts empty once, because its name changed).
+- MolSpur tool theme: dark tool bar with logo, Red Hat fonts (bundled, OFL), footer with credits, legal notice and privacy links.
+- Viewer background menu: white (default), dark blue, black; the choice is remembered.
+- `start.command` launcher for macOS; `ROADMAP.md` with planned features.
+
 ## 0.1.0 (2026-12-03)
 
 First local test version.

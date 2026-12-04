@@ -409,7 +409,7 @@ function fmtAtomName(name, elem) {
 // (resSeq = UniProt number), 'X' = unmapped residues (author numbering), 'L' = ligands (resSeq = ligand index + 1).
 export function chainToPDB(c) {
   const X = c.xyzT || c.xyz;
-  const lines = [`REMARK   1 ${c.key} superposed by Ensemble Explorer; chain A = UniProt numbering`];
+  const lines = [`REMARK   1 ${c.key} superposed by PocketScape; chain A = UniProt numbering`];
   let serial = 1;
   const line = (rec, i, resn, chainId, resSeq) => {
     const x = X[3 * i].toFixed(3).padStart(8), y = X[3 * i + 1].toFixed(3).padStart(8), z = X[3 * i + 2].toFixed(3).padStart(8);

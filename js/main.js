@@ -389,7 +389,7 @@ function download(name, data, type = 'text/plain') {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-const stem = () => `ensemble_${S.acc || 'export'}${S.mode === 'pocket' ? '_pocket' : ''}`;
+const stem = () => `pocketscape_${S.acc || 'export'}${S.mode === 'pocket' ? '_pocket' : ''}`;
 const csvCell = (s) => (/[",\n]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
 
 $('exCsv').addEventListener('click', () => {

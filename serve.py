@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start Ensemble Explorer locally: python3 serve.py  (then it opens http://localhost:8765)."""
+"""Start PocketScape locally: python3 serve.py  (then it opens http://localhost:8765)."""
 import http.server, socketserver, os, sys, threading, webbrowser
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
@@ -24,7 +24,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 with Server(("127.0.0.1", PORT), Handler) as httpd:
     url = f"http://localhost:{PORT}/"
-    print(f"Ensemble Explorer running at {url}  (Ctrl+C to stop)")
+    print(f"PocketScape running at {url}  (Ctrl+C to stop)")
     if "--no-browser" not in sys.argv:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

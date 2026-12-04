@@ -2,7 +2,7 @@
 // so the page and the 3D view stay responsive.
 import * as rcsb from './rcsb.js';
 import { parseAtomSite } from './cif.js';
-import { buildChains, coverageProfile, defaultRegion, analyseGlobal, analysePocket, chainToPDB } from './analysis.js';
+import { buildChains, coverageProfile, defaultRegion, analyseGlobal, analysePocket, chainToPDB, chainSequence } from './analysis.js';
 
 const S = { acc: null, metas: new Map(), chains: [], keyIndex: new Map(), global: null, members: [] };
 
@@ -122,7 +122,7 @@ const handlers = {
     throw new Error('Type a UniProt residue number (e.g. 315 or T315), a ligand code (e.g. STI) or KEY:selection (e.g. 2HYY_A:STI).');
   },
 
-  async pocket({ sel, cutoff, fitMode, minComplete, union }) {
+  async pocket({ sel, cutoff, fitMode, minComplete, union, residues }) {
     if (!S.global) throw new Error('Run the global analysis first.');
     const ci = S.keyIndex.get(sel.key);
     let s;
@@ -133,13 +133,29 @@ const handlers = {
       else { const li = S.chains[ci].ligands.findIndex((L) => L.comp === sel.comp); s = { kind: 'ligand', chain: ci, lig: li }; }
     }
     progress('pocket', 0, 'Pocket RMSD…');
-    const P = analysePocket(S.chains, S.members, s, { cutoff, fitMode, minComplete }, (f) => progress('pocket', f, 'Pocket RMSD…'));
+    const P = analysePocket(S.chains, S.members, s, { cutoff, fitMode, minComplete, residues }, (f) => progress('pocket', f, 'Pocket RMSD…'));
     progress('pocket', 1, '');
+    // residue names for every position shown in the UI (current and automatic set)
+    const names = {};
+    const defIdx = S.keyIndex.get(sel.key);
+    for (const u of new Set([...P.residues, ...P.autoResidues])) {
+      for (const c of [S.chains[defIdx], ...S.members.map((i) => S.chains[i])]) {
+        const k = c && c.unpToRes.get(u);
+        if (k !== undefined) { names[u] = c.resName[k]; break; }
+      }
+    }
     return {
-      residues: P.residues, defining: P.defining, D: P.D, Draw: P.Draw, nMissing: P.nMissing, merges: P.merges, order: P.order, mds: P.mds,
+      residues: P.residues, autoResidues: P.autoResidues, names, defining: P.defining, D: P.D, Draw: P.Draw, nMissing: P.nMissing, merges: P.merges, order: P.order, mds: P.mds,
+      medoid: P.medoid, resDev: P.resDev,
       keys: P.eligible.map((i) => S.chains[i].key),
       perChain: Object.fromEntries(P.chains.map((x) => [S.chains[x.ci].key, { completeness: x.completeness, ligands: x.ligands, auth: x.auth }])),
     };
+  },
+
+  async sequence({ key }) {
+    const c = S.chains[S.keyIndex.get(key)];
+    if (!c) throw new Error('unknown object ' + key);
+    return chainSequence(c);
   },
 
   async model({ key }) {

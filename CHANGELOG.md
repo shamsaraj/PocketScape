@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-04)
+
+- Editable pocket: the residue bar above the viewer (toggle "Residues") lists the pocket residues; click to remove or add, then "Re-cluster". "Back to the automatic set" restores the cutoff-based pocket.
+- Sequence bar (toggle "Sequence") for one chosen entry, in UniProt numbering with gaps; click residues to add them to the pocket (pocket mode) or to start a pocket analysis (global mode).
+- Click mode "Pocket / Label" for clicks on residues in 3D, in the residue bar and in the sequence.
+- Labels: pocket residues, chosen residues or off; optionally on every shown object (capped at 400 labels).
+- Per-residue deviation chart (pocket mode): mean deviation of each pocket residue from the ensemble medoid, with per-cluster means; click a bar to label the residue.
+- MR1 (Q95460) added to the examples.
+
 ## 0.2.0 (2026-12-04)
 
 - Renamed from Ensemble Explorer to PocketScape (download cache starts empty once, because its name changed).

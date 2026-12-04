@@ -1,7 +1,7 @@
 // Page controller: search flow, panels, viewer and plots.
 import { cutTree, medoids } from './cluster.js';
 import { EnsembleViewer } from './viewer.js';
-import { CoverageTrack, Heatmap, Scatter } from './plots.js';
+import { CoverageTrack, Heatmap, Scatter, ResidueBars, resShort } from './plots.js';
 import { VERSION, TOOL_NAME } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +29,10 @@ const S = {
   acc: null, info: null, entries: [], preferPdb: null, chains: [], chainByKey: new Map(), profile: null, region: null,
   refKey: null, global: null, globalView: null, pocket: null, view: null, mode: 'global', thr: { global: 1.5, pocket: 1.0 },
   labels: null, k: 0, med: [], visible: new Set(), colors: new Map(), busy: false,
+  click: 'pocket',            // what a click on a residue does: 'pocket' or 'label'
+  labelMode: 'auto', labelSet: new Set(), labelAll: false,
+  showChips: true, showSeq: false, seqKey: null, seqCache: new Map(),
+  pending: null,              // edited pocket residue set (pocket mode)
 };
 
 // ------------------------------------------------------------------ status / tooltip
@@ -51,7 +55,11 @@ document.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.cli
 
 // ------------------------------------------------------------------ viewer & plots
 const viewer = new EnsembleViewer($('viewer'), {
-  onPick: (sel) => { if (!S.busy && S.global) runPocket(sel); },
+  onPick: (sel) => {
+    if (S.busy || !S.global) return;
+    if (sel.kind === 'residue' && (S.click === 'label' || S.mode === 'pocket')) residueClick(sel.unp, sel.key);
+    else runPocket(sel);
+  },
   onHover: (key, atom) => {
     if (!key) { hideTip(); return; }
     const c = S.chainByKey.get(key);
@@ -204,8 +212,9 @@ function enterGlobal(resetVisible) {
   $('clTitle').textContent = 'Global clusters';
   $('thr').value = S.thr.global; $('thrVal').textContent = S.thr.global.toFixed(1);
   viewer.setMode({ kind: 'global' });
-  $('modebar').classList.remove('hidden');
-  $('modebar').innerHTML = `<span class="tag">Global</span><span>Cα RMSD over the common core (UniProt ${S.global.region.lo}–${S.global.region.hi}), average linkage · reference <b>${esc(S.refKey)}</b></span>`;
+  S.pending = null;
+  renderTopbars();
+  applyLabels();
   recluster(resetVisible, true);
 }
 
@@ -229,6 +238,7 @@ function recluster(resetVisible, zoom = false) {
   $('clInfo').textContent = `${k} cluster${k === 1 ? '' : 's'} · ${v.n} chains`;
   $('legend').innerHTML = [...Array(Math.min(k, 24)).keys()].map((c) => `<span><i style="background:${clusterColor(c)}"></i>${c + 1} (${labels.filter((l) => l === c).length})</span>`).join('');
   renderObjects();
+  renderResChart();
   refresh({ zoom });
 }
 
@@ -337,9 +347,11 @@ function applyBackground(hex) {
 $('optBg').addEventListener('change', () => applyBackground($('optBg').value));
 { let saved = null; try { saved = localStorage.getItem('viewerBg'); } catch { /* ignore */ }
   if (saved && [...$('optBg').options].some((o) => o.value === saved)) { $('optBg').value = saved; applyBackground(saved); } }
-['optLig', 'optAdd', 'optCtx', 'optLab'].forEach((id) => $(id).addEventListener('change', () => {
-  viewer.setOption({ optLig: 'ligands', optAdd: 'additives', optCtx: 'context', optLab: 'labels' }[id], $(id).checked); viewer.render();
+['optLig', 'optAdd', 'optCtx'].forEach((id) => $(id).addEventListener('change', () => {
+  viewer.setOption({ optLig: 'ligands', optAdd: 'additives', optCtx: 'context' }[id], $(id).checked); viewer.render();
 }));
+$('optLab').addEventListener('change', () => { S.labelMode = $('optLab').value; applyLabels(); viewer.render(); renderTopbars(); });
+$('optLabAll').addEventListener('change', () => { S.labelAll = $('optLabAll').checked; applyLabels(); viewer.render(); });
 $('btnZoom').addEventListener('click', () => { viewer.zoom(); viewer.v.render(); });
 
 // ------------------------------------------------------------------ pocket analysis
@@ -353,34 +365,170 @@ $('pform').addEventListener('submit', async (e) => {
   } catch (err) { $('pocketInfo').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
 });
 
-async function runPocket(sel) {
+async function runPocket(sel, extra = {}) {
   if (sel.kind === 'ligand' && $('pUnion').checked) sel = { kind: 'ligcode', comp: sel.comp, key: sel.key };
   const opts = { cutoff: parseFloat($('pCut').value) || 6, fitMode: $('pFit').value, minComplete: (parseFloat($('pMin').value) || 0) / 100, union: $('pUnion').checked };
+  const editing = !!extra.residues;
   try {
-    const r = await busy('Pocket RMSD…', () => call('pocket', { sel, ...opts }));
+    const r = await busy('Pocket RMSD…', () => call('pocket', { sel, ...opts, residues: extra.residues || null }));
     const c = S.chainByKey.get(sel.key);
     let label;
     if (sel.kind === 'residue') label = `residue ${sel.unp} of ${sel.key}`;
     else if (sel.kind === 'ligand') { const L = c.ligands[sel.lig]; label = `${L.comp} ${L.authAsym}${L.authSeq} in ${sel.key}`; }
     else label = opts.union ? `every copy of ${sel.comp} (${r.defining.length} sites)` : `${sel.comp} in ${sel.key}`;
-    S.pocket = { ...r, sel, opts, label, defKey: sel.key };
+    const edited = editing && (r.residues.length !== r.autoResidues.length || r.residues.some((u, i) => u !== r.autoResidues[i]));
+    S.pocket = { ...r, sel, opts, label, defKey: sel.key, edited };
+    S.pending = new Set(r.residues);
     $('psel').value = sel.kind === 'residue' ? `${sel.key}:${sel.unp}` : sel.kind === 'ligand' ? `${sel.key}:${c.ligands[sel.lig].comp}` : `${sel.key}:${sel.comp}`;
     S.view = { kind: 'pocket', keys: r.keys, n: r.keys.length, D: r.D, Draw: r.Draw, merges: r.merges, order: r.order, mds: r.mds };
     S.mode = 'pocket';
+    if (!S.seqKey || !S.chainByKey.has(S.seqKey) || !editing) S.seqKey = sel.key;
     document.body.classList.add('pocket');
     $('clTitle').textContent = 'Pocket clusters';
     $('thr').value = S.thr.pocket; $('thrVal').textContent = S.thr.pocket.toFixed(1);
     const ligByKey = Object.fromEntries(Object.entries(r.perChain).map(([k, x]) => [k, x.ligands]));
     viewer.setMode({ kind: 'pocket', residues: r.residues, ligByKey });
-    const nInc = S.global.keys.length - r.keys.length;
-    $('modebar').classList.remove('hidden');
-    $('modebar').innerHTML = `<span class="tag">Pocket</span><span>${r.residues.length} residues within ${opts.cutoff} Å of ${esc(label)} · heavy-atom RMSD, ${opts.fitMode === 'pocket' ? 'fitted on pocket backbone' : 'global frame'}` +
-      `${nInc ? ` · ${nInc} chains with &lt;${Math.round(opts.minComplete * 100)}% of the pocket left out` : ''}</span>` +
-      `<span class="chips">${r.residues.map((u) => `<span class="chip">${u}</span>`).join('')}</span><button class="btn-sm" id="backGlobal">Back to global</button>`;
-    $('backGlobal').addEventListener('click', () => enterGlobal(true));
-    $('pocketInfo').innerHTML = `<span class="muted">${r.keys.length} chains clustered on ${r.residues.length} pocket residues (UniProt numbering).</span>`;
-    recluster(true, true);
+    renderTopbars();
+    applyLabels();
+    $('pocketInfo').innerHTML = `<span class="muted">${r.keys.length} chains clustered on ${r.residues.length} pocket residues (UniProt numbering)${edited ? ', edited by hand' : ''}.</span>`;
+    if (editing) {
+      const keep = new Set([...S.visible].filter((k) => S.chainByKey.has(k)));
+      recluster(false); S.visible = keep; renderObjects(); refresh();
+    } else recluster(true, true);
   } catch (err) { $('pocketInfo').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+}
+
+// ------------------------------------------------------------------ residue bars: mode line, pocket chips, sequence
+function resName(u) {
+  const n = S.pocket?.names?.[u];
+  if (n) return n;
+  const seq = S.seqCache.get(S.seqKey);
+  const r = seq && seq.find((x) => x.u === u);
+  return r ? r.name : '';
+}
+function pendingChanges() {
+  if (!S.pocket || !S.pending) return 0;
+  const cur = new Set(S.pocket.residues);
+  let n = 0;
+  for (const u of S.pending) if (!cur.has(u)) n++;
+  for (const u of cur) if (!S.pending.has(u)) n++;
+  return n;
+}
+function labelResidues() {
+  if (S.labelMode === 'off') return [];
+  if (S.labelMode === 'auto' && S.mode === 'pocket' && S.pocket) return S.pocket.residues;
+  return [...S.labelSet].sort((a, b) => a - b);
+}
+function applyLabels() { viewer.setLabels({ residues: labelResidues(), all: S.labelAll }); }
+function isLabelled(u) { return labelResidues().includes(u); }
+
+function renderTopbars() {
+  if (!S.global) return;
+  $('topbars').classList.remove('hidden');
+  const pocket = S.mode === 'pocket' && S.pocket;
+  const seg = `<span class="seg" title="What a click on a residue (3D, residue bar, sequence) does"><span class="lbl">Click a residue:</span>` +
+    `<button data-click="pocket" class="${S.click === 'pocket' ? 'on' : ''}">${pocket ? 'Edit pocket' : 'Pocket'}</button>` +
+    `<button data-click="label" class="${S.click === 'label' ? 'on' : ''}">Label</button></span>`;
+  const toggles = (pocket ? `<button class="btn-sm toggle ${S.showChips ? 'on' : ''}" data-toggle="chips">Residues</button>` : '') +
+    `<button class="btn-sm toggle ${S.showSeq ? 'on' : ''}" data-toggle="seq">Sequence</button>`;
+  if (pocket) {
+    const p = S.pocket, nInc = S.global.keys.length - p.keys.length;
+    $('modebar').innerHTML = `<span class="tag">Pocket</span><span>${p.residues.length} residues${p.edited ? ' (edited)' : ` within ${p.opts.cutoff} Å`} of ${esc(p.label)} · heavy-atom RMSD, ${p.opts.fitMode === 'pocket' ? 'fitted on pocket backbone' : 'global frame'}` +
+      `${nInc ? ` · ${nInc} chains with &lt;${Math.round(p.opts.minComplete * 100)}% of the pocket left out` : ''}</span>${seg}${toggles}<button class="btn-sm" data-act="global">Back to global</button>`;
+  } else {
+    $('modebar').innerHTML = `<span class="tag">Global</span><span>Cα RMSD over the common core (UniProt ${S.global.region.lo}–${S.global.region.hi}), average linkage · reference <b>${esc(S.refKey)}</b></span>${seg}${toggles}`;
+  }
+  renderChips();
+  renderSeq();
+}
+
+function renderChips() {
+  const row = $('chipRow');
+  if (!(S.mode === 'pocket' && S.pocket && S.showChips)) { row.classList.add('hidden'); return; }
+  row.classList.remove('hidden');
+  const cur = new Set(S.pocket.residues);
+  const all = [...new Set([...S.pocket.residues, ...S.pocket.autoResidues, ...S.pending])].sort((a, b) => a - b);
+  const n = pendingChanges();
+  const isAuto = !S.pocket.edited && n === 0;
+  row.innerHTML = `<span class="chips">${all.map((u) => {
+    const on = S.pending.has(u), chg = on !== cur.has(u);
+    return `<span class="chip ${on ? 'in' : 'out'} ${chg ? 'chg' : ''} ${isLabelled(u) ? 'lab' : ''}" data-u="${u}" title="${esc(resName(u))} ${u}${chg ? ' (changed, not applied yet)' : ''}">${esc(resShort(resName(u), u))}</span>`;
+  }).join('')}</span>` +
+    (n ? `<button class="btn-sm primary" data-act="apply">Re-cluster (${n} change${n === 1 ? '' : 's'})</button><button class="link small" data-act="undo">undo</button>` : '') +
+    (!isAuto ? `<button class="link small" data-act="auto">back to the automatic ${S.pocket.opts.cutoff} Å set</button>` : '') +
+    `<span class="muted small">${S.click === 'pocket' ? 'Click to add or remove; add more from the sequence.' : 'Click to label.'}</span>`;
+}
+
+async function renderSeq() {
+  const row = $('seqRow');
+  if (!S.showSeq || !S.global) { row.classList.add('hidden'); return; }
+  row.classList.remove('hidden');
+  const keys = (S.mode === 'pocket' ? S.global.keys : S.global.keys).slice().sort();
+  if (!S.seqKey || !keys.includes(S.seqKey)) S.seqKey = (S.mode === 'pocket' && S.pocket?.defKey) || [...S.visible][0] || S.refKey || keys[0];
+  if (!S.seqCache.has(S.seqKey)) S.seqCache.set(S.seqKey, await call('sequence', { key: S.seqKey }));
+  const seq = S.seqCache.get(S.seqKey);
+  const cur = S.mode === 'pocket' && S.pocket ? new Set(S.pocket.residues) : new Set();
+  const pend = S.mode === 'pocket' && S.pending ? S.pending : cur;
+  const lab = new Set(labelResidues());
+  const prevScroll = row.querySelector('.seq')?.scrollLeft;
+  row.innerHTML = `<select class="mini" id="seqKey" title="Sequence of this entry (UniProt numbering)">${keys.map((k) => `<option ${k === S.seqKey ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` +
+    `<div class="seq" id="seqLine">${seq.map((r) => {
+      if (!r.name) return `<span class="r gap" ${r.u % 10 === 0 ? `data-n="${r.u}"` : ''} title="${r.u}: not in this structure">·</span>`;
+      const cls = ['r', r.obs ? '' : 'unobs', cur.has(r.u) && pend.has(r.u) ? 'in' : '', !cur.has(r.u) && pend.has(r.u) ? 'add' : '', cur.has(r.u) && !pend.has(r.u) ? 'rem' : '', lab.has(r.u) ? 'lab' : ''].join(' ');
+      return `<span class="${cls}" data-u="${r.u}" ${r.u % 10 === 0 ? `data-n="${r.u}"` : ''} title="${esc(r.name)} ${r.u} (UniProt) · author ${esc(r.auth)}${r.obs ? '' : ' · no Cα'}">${r.aa}</span>`;
+    }).join('')}</div>`;
+  const line = row.querySelector('.seq');
+  if (prevScroll !== undefined && prevScroll !== null) line.scrollLeft = prevScroll;
+  else {
+    const first = line.querySelector('.r.in, .r.lab');
+    if (first) line.scrollLeft = Math.max(0, first.offsetLeft - 60);
+  }
+}
+
+function residueClick(u, key) {
+  if (S.click === 'label') {
+    // switching to chosen labels starts from an empty set, so a click labels just that residue
+    if (S.labelMode !== 'chosen') { S.labelSet = new Set(); S.labelMode = 'chosen'; $('optLab').value = 'chosen'; }
+    if (S.labelSet.has(u)) S.labelSet.delete(u); else S.labelSet.add(u);
+    applyLabels(); viewer.render(); renderChips(); renderSeq(); renderResChart();
+    return;
+  }
+  if (S.mode === 'pocket' && S.pending) {
+    if (S.pending.has(u)) S.pending.delete(u); else S.pending.add(u);
+    renderChips(); renderSeq();
+    return;
+  }
+  runPocket({ kind: 'residue', key: key || S.seqKey, unp: u });
+}
+
+$('topbars').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-click],[data-toggle],[data-act],.chip[data-u],.seq .r[data-u]');
+  if (!t) return;
+  if (t.dataset.click) { S.click = t.dataset.click; renderTopbars(); return; }
+  if (t.dataset.toggle === 'chips') { S.showChips = !S.showChips; renderTopbars(); return; }
+  if (t.dataset.toggle === 'seq') { S.showSeq = !S.showSeq; renderTopbars(); return; }
+  if (t.dataset.act === 'global') { enterGlobal(true); return; }
+  if (t.dataset.act === 'apply') { if (S.pending.size < 3) { $('pocketInfo').innerHTML = '<span class="err">Keep at least 3 residues in the pocket.</span>'; return; } runPocket(S.pocket.sel, { residues: [...S.pending] }); return; }
+  if (t.dataset.act === 'undo') { S.pending = new Set(S.pocket.residues); renderChips(); renderSeq(); return; }
+  if (t.dataset.act === 'auto') { runPocket(S.pocket.sel, { residues: S.pocket.autoResidues }); return; }
+  if (t.dataset.u && !S.busy) residueClick(+t.dataset.u, t.closest('#seqRow') ? S.seqKey : S.pocket?.defKey);
+});
+$('topbars').addEventListener('change', (e) => { if (e.target.id === 'seqKey') { S.seqKey = e.target.value; renderSeq(); } });
+
+// ------------------------------------------------------------------ per-residue chart (pocket mode)
+const resBars = new ResidueBars($('resbars'), {
+  onHover: (info, e) => {
+    if (!info) return hideTip();
+    const parts = info.perCluster.filter((x) => x.v === x.v).map((x) => `<span style="color:${clusterColor(x.c)}">●</span> ${x.c + 1}: ${x.v.toFixed(2)}`);
+    showTip(`<b>${esc(info.name)} ${info.u}</b> · mean ${info.mean === info.mean ? info.mean.toFixed(2) : 'n/a'} Å<br>${parts.join(' · ')}`, e.clientX, e.clientY);
+  },
+  onClick: (u) => { const was = S.click; S.click = 'label'; residueClick(u); S.click = was; },
+});
+function renderResChart() {
+  if (S.mode !== 'pocket' || !S.pocket || !S.labels) return;
+  const p = S.pocket;
+  resBars.set({ P: p.residues, names: p.names, dev: p.resDev, n: p.keys.length, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), labelled: new Set(labelResidues()), maxClusters: 8 });
+  $('resLegend').innerHTML = `medoid: <b>${esc(p.keys[p.medoid] || '')}</b>`;
 }
 
 // ------------------------------------------------------------------ exports

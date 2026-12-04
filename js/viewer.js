@@ -24,7 +24,8 @@ export class EnsembleViewer {
     this.colors = new Map();
     this.ligInfo = new Map();  // key -> [{comp, additive}]
     this.mode = { kind: 'global' };
-    this.opts = { context: false, ligands: true, additives: false, labels: true, surface: false };
+    this.opts = { context: false, ligands: true, additives: false, surface: false };
+    this.labels = { residues: [], all: false };
     this.onPick = onPick; this.onHover = onHover;
     this.v.setHoverDuration(80);
     this._firstZoom = true;
@@ -50,6 +51,7 @@ export class EnsembleViewer {
   setVisible(keys) { this.visible = new Set(keys); }
   setColors(map) { this.colors = map; }
   setMode(mode) { this.mode = mode; }
+  setLabels(labels) { this.labels = labels; }
   setOption(k, v) { this.opts[k] = v; }
   setBackground(hex) { this.bg = hex; this.v.setBackgroundColor(hex); }
   get dark() { return this.bg !== '#ffffff'; }
@@ -90,13 +92,24 @@ export class EnsembleViewer {
         }
       }
     }
-    // residue labels on the first visible object (pocket mode)
-    if (this.mode.kind === 'pocket' && this.opts.labels) {
-      const first = [...this.models.keys()].find((k) => this.visible.has(k));
-      if (first) {
-        const m = this.models.get(first);
-        for (const a of m.selectedAtoms({ chain: 'A', resi: this.mode.residues, atom: 'CA' })) {
-          v.addLabel(`${a.resn}${a.resi}`, { position: { x: a.x, y: a.y, z: a.z }, fontSize: 11, fontColor: this.dark ? '#ffffff' : '#0F2F44', backgroundColor: this.dark ? '#0F2F44' : '#ffffff', backgroundOpacity: 0.7, borderThickness: 0, inFront: true, showBackground: true });
+    // residue labels (UniProt numbers in chain A): on the first shown object that has the residue,
+    // or on every shown object
+    const L = this.labels;
+    if (L && L.residues.length) {
+      const keys = [...this.models.keys()].filter((k) => this.visible.has(k));
+      const multi = L.all && keys.length > 1;
+      const done = new Set();
+      let count = 0; const MAX = 400;   // 3Dmol labels are canvas sprites; thousands get slow
+      this.labelsCut = false;
+      const style = { fontSize: multi ? 10 : 11, fontColor: this.dark ? '#ffffff' : '#0F2F44', backgroundColor: this.dark ? '#0F2F44' : '#ffffff', backgroundOpacity: 0.7, borderThickness: 0, inFront: true, showBackground: true };
+      for (const key of keys) {
+        if (this.labelsCut) break;
+        const m = this.models.get(key);
+        for (const a of m.selectedAtoms({ chain: 'A', resi: L.residues, atom: 'CA' })) {
+          if (!L.all && done.has(a.resi)) continue;
+          if (++count > MAX) { this.labelsCut = true; break; }
+          done.add(a.resi);
+          v.addLabel(`${a.resn}${a.resi}${multi ? ' ' + key : ''}`, { position: { x: a.x, y: a.y, z: a.z }, ...style });
         }
       }
     }

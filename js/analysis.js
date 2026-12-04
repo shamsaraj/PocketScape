@@ -300,7 +300,10 @@ export function pocketResidues(chains, members, sel, cutoff) {
 
 export function analysePocket(chains, members, sel, opts = {}, progress = () => {}) {
   const cutoff = opts.cutoff ?? 6, fitMode = opts.fitMode ?? 'pocket', minComplete = opts.minComplete ?? 0.6;
-  const { residues: P, defining } = pocketResidues(chains, members, sel, cutoff);
+  const auto = pocketResidues(chains, members, sel, cutoff);
+  // the user may edit the residue set; the automatic set is returned for reference
+  const P = opts.residues && opts.residues.length ? [...new Set(opts.residues)].sort((x, y) => x - y) : auto.residues;
+  const defining = auto.defining;
   if (!P.length) throw new Error('No residues found within the cutoff.');
   // per chain pocket data
   const info = members.map((ci) => {
@@ -331,7 +334,7 @@ export function analysePocket(chains, members, sel, opts = {}, progress = () => 
   const total = n * (n - 1) / 2; let done = 0;
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      const v = pocketPairRMSD(chains[eligible[i].ci], eligible[i].res, chains[eligible[j].ci], eligible[j].res, P, fitMode, acc);
+      const v = pocketPair(chains[eligible[i].ci], eligible[i].res, chains[eligible[j].ci], eligible[j].res, P, fitMode, acc).rmsd;
       D[i * n + j] = v; D[j * n + i] = v;
     }
     done += n - i - 1;
@@ -340,10 +343,24 @@ export function analysePocket(chains, members, sel, opts = {}, progress = () => 
   const Draw = Float32Array.from(D);
   const nMissing = fillMissing(D, n);
   const merges = upgma(D, n);
+  // per-residue deviation of every structure from the ensemble medoid (structure with the
+  // smallest summed pocket RMSD to all others), after the same fit as the pair RMSD
+  let medoid = 0, best = Infinity;
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += D[i * n + j]; if (s < best) { best = s; medoid = i; } }
+  const resDev = new Float32Array(n * P.length).fill(NaN);
+  if (n) {
+    const m = eligible[medoid];
+    for (let i = 0; i < n; i++) {
+      if (i === medoid) { P.forEach((u, k) => { if (m.res.has(u)) resDev[i * P.length + k] = 0; }); continue; }
+      const r = pocketPair(chains[eligible[i].ci], eligible[i].res, chains[m.ci], m.res, P, fitMode, acc, true);
+      if (r.perRes) for (let k = 0; k < P.length; k++) resDev[i * P.length + k] = r.perRes[k];
+    }
+  }
   return {
-    residues: P, defining,
+    residues: P, autoResidues: auto.residues, defining,
     chains: info.map((x) => ({ ci: x.ci, completeness: x.completeness, ligands: x.ligands, auth: Object.fromEntries([...x.res].map(([u, r]) => [u, r.auth])) })),
     eligible: eligible.map((x) => x.ci), D, Draw, nMissing, merges, order: leafOrder(merges, n), mds: mds2(D, n),
+    medoid, resDev,
   };
 }
 
@@ -355,34 +372,35 @@ function makeGridIdx(X, idx, cell) {
 
 // RMSD over common pocket heavy atoms. fitMode 'pocket': refit on common pocket backbone;
 // 'global': use the global superposition as is. Symmetric side-chain atoms are matched optimally.
-function pocketPairRMSD(ca, ra, cb, rb, P, fitMode, acc) {
+// With perResidue, also returns the RMSD of each residue of P (NaN where not comparable).
+function pocketPair(ca, ra, cb, rb, P, fitMode, acc, perResidue = false) {
   const XA = ca.xyzT, XB = cb.xyzT;
-  const pairs = []; // [ia, ib, residueIndexInList]
-  const symGroups = [];
+  const pairs = []; // [ia, ib, name, residue index in P]
+  const symGroups = []; // [a1, a2, b1, b2, residue index]
   let nRes = 0;
-  for (const u of P) {
+  P.forEach((u, k) => {
     const A = ra.get(u), B = rb.get(u);
-    if (!A || !B) continue;
+    if (!A || !B) return;
     nRes++;
     const same = A.name === B.name;
     for (const [name, ia] of A.atoms) {
       if (!same && !(BACKBONE.has(name) || name === 'CB')) continue;
       const ib = B.atoms.get(name); if (ib === undefined) continue;
-      pairs.push([ia, ib, name]);
+      pairs.push([ia, ib, name, k]);
     }
     if (same && SYMMETRIC[A.name]) {
       for (const [p, q] of SYMMETRIC[A.name]) {
         const a1 = A.atoms.get(p), a2 = A.atoms.get(q), b1 = B.atoms.get(p), b2 = B.atoms.get(q);
-        if (a1 !== undefined && a2 !== undefined && b1 !== undefined && b2 !== undefined) symGroups.push([a1, a2, b1, b2]);
+        if (a1 !== undefined && a2 !== undefined && b1 !== undefined && b2 !== undefined) symGroups.push([a1, a2, b1, b2, k]);
       }
     }
-  }
-  if (nRes < 3 || pairs.length < 6) return NaN;
+  });
+  if (nRes < 3 || pairs.length < 6) return { rmsd: NaN, perRes: null };
   let T = IDENTITY;
   if (fitMode === 'pocket') {
     acc.reset();
     for (const [ia, ib, name] of pairs) if (BACKBONE.has(name)) acc.add(XA[3 * ia], XA[3 * ia + 1], XA[3 * ia + 2], XB[3 * ib], XB[3 * ib + 1], XB[3 * ib + 2]);
-    const f = acc.fit(); if (!f) return NaN; T = f;
+    const f = acc.fit(); if (!f) return { rmsd: NaN, perRes: null }; T = f;
   }
   const R = T.R, t = T.t;
   const dist2 = (ia, ib) => {
@@ -390,13 +408,32 @@ function pocketPairRMSD(ca, ra, cb, rb, P, fitMode, acc) {
     const dx = R[0] * x + R[1] * y + R[2] * z + t[0] - XB[3 * ib], dy = R[3] * x + R[4] * y + R[5] * z + t[1] - XB[3 * ib + 1], dz = R[6] * x + R[7] * y + R[8] * z + t[2] - XB[3 * ib + 2];
     return dx * dx + dy * dy + dz * dz;
   };
+  const ssR = perResidue ? new Float64Array(P.length) : null, nR = perResidue ? new Int32Array(P.length) : null;
   let ss = 0;
-  for (const [ia, ib] of pairs) ss += dist2(ia, ib);
-  for (const [a1, a2, b1, b2] of symGroups) {
+  for (const [ia, ib, , k] of pairs) { const d = dist2(ia, ib); ss += d; if (ssR) { ssR[k] += d; nR[k]++; } }
+  for (const [a1, a2, b1, b2, k] of symGroups) {
     const straight = dist2(a1, b1) + dist2(a2, b2), swapped = dist2(a1, b2) + dist2(a2, b1);
-    if (swapped < straight) ss += swapped - straight;
+    if (swapped < straight) { ss += swapped - straight; if (ssR) ssR[k] += swapped - straight; }
   }
-  return Math.sqrt(ss / pairs.length);
+  let perRes = null;
+  if (ssR) { perRes = new Float32Array(P.length); for (let k = 0; k < P.length; k++) perRes[k] = nR[k] ? Math.sqrt(Math.max(0, ssR[k]) / nR[k]) : NaN; }
+  return { rmsd: Math.sqrt(ss / pairs.length), perRes };
+}
+
+// One-letter sequence of a chain in UniProt numbering between its first and last mapped residue
+// (unobserved positions inside that range are returned as gaps).
+const AA1 = { ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E', GLY: 'G', HIS: 'H', ILE: 'I', LEU: 'L', LYS: 'K', MET: 'M', PHE: 'F', PRO: 'P', SER: 'S', THR: 'T', TRP: 'W', TYR: 'Y', VAL: 'V', MSE: 'M', SEC: 'U', PYL: 'O' };
+export function chainSequence(c) {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < c.resUnp.length; k++) if (c.resUnp[k] >= 0) { lo = Math.min(lo, c.resUnp[k]); hi = Math.max(hi, c.resUnp[k]); }
+  const out = [];
+  if (lo > hi) return out;
+  for (let u = lo; u <= hi; u++) {
+    const k = c.unpToRes.get(u);
+    if (k === undefined) out.push({ u, aa: '-', name: '', obs: false });
+    else out.push({ u, aa: AA1[c.resName[k]] || 'X', name: c.resName[k], auth: c.resAuth[k], obs: c.resCA[k] >= 0 });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- export helpers

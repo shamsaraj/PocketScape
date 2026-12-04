@@ -39,19 +39,20 @@
   </aside>
 
   <section class="center" data-bg="light">
-    <div id="modebar" class="modebar hidden"></div>
+    <div id="topbars" class="topbars hidden"><div id="modebar" class="modebar"></div><div id="chipRow" class="barrow hidden"></div><div id="seqRow" class="barrow hidden"></div></div>
     <div id="viewer" class="viewer"></div>
     <div id="welcome" class="welcome">
       <h1>Conformational landscape of a protein in the PDB</h1>
       <p>Enter a UniProt accession, a PDB ID or a gene name. All PDB chains of that protein are fetched, superposed in UniProt numbering and clustered by conformation. Click a ligand or residue (or type one on the right) to re-cluster on the local pocket.</p>
-      <p class="examples"><span>Try</span> <button class="chipbtn ex" data-q="P00519">ABL1 kinase</button> <button class="chipbtn ex" data-q="2HYY">2HYY</button> <button class="chipbtn ex" data-q="P24941">CDK2</button> <button class="chipbtn ex" data-q="KRAS">KRAS</button></p>
+      <p class="examples"><span>Try</span> <button class="chipbtn ex" data-q="P00519">ABL1 kinase</button> <button class="chipbtn ex" data-q="2HYY">2HYY</button> <button class="chipbtn ex" data-q="P24941">CDK2</button> <button class="chipbtn ex" data-q="KRAS">KRAS</button> <button class="chipbtn ex" data-q="Q95460">MR1</button></p>
       <p class="small">Structures are downloaded directly from RCSB PDB and protein names from UniProt; both receive your IP address for those downloads. All analysis runs in your browser.</p>
     </div>
     <div class="vtools">
       <label><input type="checkbox" id="optLig" checked> Ligands</label>
       <label><input type="checkbox" id="optAdd"> Additives</label>
       <label class="pocket-only"><input type="checkbox" id="optCtx"> Cartoon</label>
-      <label class="pocket-only"><input type="checkbox" id="optLab" checked> Labels</label>
+      <label>Labels <select id="optLab" class="mini" aria-label="Residue labels"><option value="auto">Pocket residues</option><option value="chosen">Chosen residues</option><option value="off">Off</option></select></label>
+      <label title="Label every shown object, not only the first one"><input type="checkbox" id="optLabAll"> on all shown</label>
       <label>Background <select id="optBg" class="mini" aria-label="Viewer background"><option value="#ffffff">White</option><option value="#0F2F44">Dark blue</option><option value="#000000">Black</option></select></label>
       <button class="btn-sm" id="btnZoom">Reset view</button>
     </div>
@@ -81,6 +82,13 @@
         <div><canvas id="mds" class="sq"></canvas><div class="cap">Conformational map (MDS)</div></div>
       </div>
       <div id="legend" class="legend"></div>
+    </section>
+
+    <section class="card pocket-only" id="resCard">
+      <div class="card-head"><h2>Per-residue deviation</h2><span class="muted small">vs. ensemble medoid</span></div>
+      <div class="barswrap"><canvas id="resbars" class="bars"></canvas></div>
+      <div class="legend small" id="resLegend"></div>
+      <div class="muted small">Bar: mean over all chains · dots: mean per cluster (clusters with ≥ 2 chains). Click a bar to label that residue.</div>
     </section>
 
     <section class="card" id="pocketCard">

@@ -146,3 +146,83 @@ export class Scatter {
     }
   }
 }
+
+// ------------------------------------------------------------------ per-residue deviation bars
+// data: {P:[u], names:{u:resn}, dev: Float32Array(n*P) (NaN = missing), n, labels (cluster per row), colors[],
+//        labelled: Set(u), maxClusters}
+const AA1 = { ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E', GLY: 'G', HIS: 'H', ILE: 'I', LEU: 'L', LYS: 'K', MET: 'M', PHE: 'F', PRO: 'P', SER: 'S', THR: 'T', TRP: 'W', TYR: 'Y', VAL: 'V', MSE: 'M' };
+export const resShort = (name, u) => (AA1[name] || (name ? name[0] : '?')) + u;
+
+export class ResidueBars {
+  constructor(cv, { onHover, onClick } = {}) {
+    this.cv = cv; this.onHover = onHover; this.onClick = onClick; this.data = null; this.stats = null; this.hover = -1;
+    cv.addEventListener('mousemove', (e) => { const k = this.pick(e); if (k !== this.hover) { this.hover = k; this.draw(); } if (this.onHover) this.onHover(k >= 0 ? this.info(k) : null, e); });
+    cv.addEventListener('mouseleave', () => { this.hover = -1; this.draw(); this.onHover && this.onHover(null); });
+    cv.addEventListener('click', (e) => { const k = this.pick(e); if (k >= 0 && this.onClick) this.onClick(this.data.P[k]); });
+  }
+  set(data) {
+    this.data = data;
+    const { P, dev, n, labels } = data;
+    const m = P.length;
+    const mean = new Float32Array(m).fill(NaN);
+    const sizes = new Map(); for (let i = 0; i < n; i++) sizes.set(labels[i], (sizes.get(labels[i]) || 0) + 1);
+    // dots only for clusters with at least 2 chains (a singleton's mean is just one structure)
+    const clusters = [...sizes.keys()].filter((c) => sizes.get(c) >= 2).sort((a, b) => sizes.get(b) - sizes.get(a) || a - b).slice(0, data.maxClusters || 8);
+    const cmean = clusters.map(() => new Float32Array(m).fill(NaN));
+    for (let k = 0; k < m; k++) {
+      let s = 0, c = 0; const cs = clusters.map(() => [0, 0]);
+      for (let i = 0; i < n; i++) {
+        const v = dev[i * m + k]; if (v !== v) continue;
+        s += v; c++;
+        const ci = clusters.indexOf(labels[i]); if (ci >= 0) { cs[ci][0] += v; cs[ci][1]++; }
+      }
+      if (c) mean[k] = s / c;
+      cs.forEach(([ss, cc], ci) => { if (cc) cmean[ci][k] = ss / cc; });
+    }
+    let ymax = 0.5;
+    for (let k = 0; k < m; k++) { if (mean[k] > ymax) ymax = mean[k]; for (const a of cmean) if (a[k] > ymax) ymax = a[k]; }
+    this.stats = { mean, clusters, cmean, ymax: ymax * 1.08 };
+    const wrapW = this.cv.parentElement.clientWidth || 300;
+    this.cv.style.width = Math.max(wrapW, 34 + m * 14) + 'px';
+    this.draw();
+  }
+  geom() { const w = this.cv.clientWidth, h = this.cv.clientHeight; const x0 = 34, x1 = w - 6, y0 = 8, y1 = h - 34; return { w, h, x0, x1, y0, y1, bw: (x1 - x0) / Math.max(1, this.data.P.length) }; }
+  pick(e) {
+    if (!this.data) return -1;
+    const g = this.geom(); const k = Math.floor((e.offsetX - g.x0) / g.bw);
+    return k >= 0 && k < this.data.P.length ? k : -1;
+  }
+  info(k) {
+    const { P, names } = this.data; const { mean, clusters, cmean } = this.stats;
+    return { u: P[k], name: names[P[k]] || '', mean: mean[k], perCluster: clusters.map((c, ci) => ({ c, v: cmean[ci][k] })) };
+  }
+  draw() {
+    const { ctx, w, h } = setupCanvas(this.cv);
+    ctx.clearRect(0, 0, w, h);
+    if (!this.data || !this.stats) return;
+    const { P, names, colors, labelled } = this.data; const { mean, clusters, cmean, ymax } = this.stats;
+    const g = this.geom();
+    const Y = (v) => g.y1 - (v / ymax) * (g.y1 - g.y0);
+    // axis + ticks
+    ctx.strokeStyle = RULE; ctx.fillStyle = MUTED; ctx.font = '10px "Red Hat Text", system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    const step = [0.25, 0.5, 1, 2, 5, 10].find((st) => ymax / st <= 5) || 10;
+    for (let v = 0; v <= ymax + 1e-6; v += step) { const y = Y(v); ctx.beginPath(); ctx.moveTo(g.x0, y + 0.5); ctx.lineTo(g.x1, y + 0.5); ctx.stroke(); ctx.fillText(v.toFixed(step < 0.5 ? 2 : 1), g.x0 - 4, y); }
+    ctx.textAlign = 'left'; ctx.fillText('Å', 2, g.y0 + 2);
+    for (let k = 0; k < P.length; k++) {
+      const x = g.x0 + k * g.bw;
+      if (k === this.hover) { ctx.fillStyle = 'rgba(143,224,213,0.12)'; ctx.fillRect(x, g.y0, g.bw, g.y1 - g.y0); }
+      if (mean[k] === mean[k]) { ctx.fillStyle = 'rgba(199,217,222,0.45)'; ctx.fillRect(x + g.bw * 0.18, Y(mean[k]), g.bw * 0.64, g.y1 - Y(mean[k])); }
+      clusters.forEach((c, ci) => {
+        const v = cmean[ci][k]; if (v !== v) return;
+        ctx.beginPath(); ctx.arc(x + g.bw / 2, Y(v), Math.min(3.2, g.bw * 0.28), 0, 2 * Math.PI); ctx.fillStyle = colors[c] || '#999'; ctx.fill();
+      });
+      // residue label (rotated)
+      ctx.save(); ctx.translate(x + g.bw / 2 + 3, g.y1 + 4); ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      const lab = labelled && labelled.has(P[k]);
+      ctx.fillStyle = lab ? '#F2C46D' : MUTED; ctx.font = (lab ? '600 ' : '') + '9.5px "Red Hat Text", system-ui, sans-serif';
+      ctx.fillText(resShort(names[P[k]], P[k]), 0, 0);
+      ctx.restore();
+    }
+  }
+}

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseAtomSite } from '../js/cif.js';
-import { buildChains, coverageProfile, defaultRegion, analyseGlobal, analysePocket, chainToPDB } from '../js/analysis.js';
+import { buildChains, coverageProfile, defaultRegion, analyseGlobal, analysePocket, chainToPDB, chainSequence } from '../js/analysis.js';
 import { cutTree, medoids } from '../js/cluster.js';
 import { PairAcc } from '../js/geom.js';
 
@@ -65,6 +65,38 @@ for (let c = 0; c < pl.k; c++) {
   const mem = Pk.eligible.filter((_, i) => pl.labels[i] === c).map((x) => { const ch = chains[x]; const inf = Pk.chains.find((y) => y.ci === x); return ch.key + '[' + inf.ligands.map((l) => ch.ligands[l].comp).filter((s) => !['GOL','EDO','SO4','CL'].includes(s)).join('+') + ']'; });
   console.log(` pocket cluster ${c + 1}: ${mem.join(' ')}`);
 }
+// edited pocket: drop two residues, add one
+const edited = Pk.residues.filter((u) => u !== 248 && u !== 249).concat([253]);
+const Pe = analysePocket(chains, G.included, { kind: 'ligand', chain: ci, lig: li }, { cutoff: 6, residues: edited });
+check(Pe.residues.length === new Set(edited).size && !Pe.residues.includes(248) && Pe.autoResidues.length === Pk.residues.length, `edited pocket used (${Pe.residues.length} residues, automatic ${Pe.autoResidues.length})`);
+const m = Pe.residues.length, nE = Pe.eligible.length;
+let finite = 0; for (const v of Pe.resDev) if (v === v) finite++;
+check(Pe.resDev.length === nE * m && finite > 0.8 * nE * m, `per-residue deviations: ${finite}/${nE * m} values`);
+const j315 = Pe.residues.indexOf(315), j381 = Pe.residues.indexOf(381);
+const meanAt = (k) => { let s = 0, c = 0; for (let i = 0; i < nE; i++) { const v = Pe.resDev[i * m + k]; if (v === v) { s += v; c++; } } return s / c; };
+console.log(`  mean deviation T315 ${meanAt(j315).toFixed(2)} Å, D381 (DFG) ${meanAt(j381).toFixed(2)} Å, medoid ${chains[Pe.eligible[Pe.medoid]].key}`);
+check(meanAt(j381) > meanAt(j315), 'DFG Asp381 varies more than gatekeeper Thr315');
+const seq = chainSequence(c2hyy);
+check(seq.find((r) => r.u === 315)?.aa === 'T' && seq.some((r) => !r.name), `sequence of 2HYY_A: ${seq.length} positions incl. gaps`);
+
+// MR1 complexes (MR1 + beta2m + TCR): only MR1 chains, ligand near Lys43
+const MR1 = process.argv[3] || '/home/claude/fixtures_mr1';
+if (fs.existsSync(MR1)) {
+  const ents2 = JSON.parse(fs.readFileSync(path.join(MR1, 'entities.json')));
+  const mr1 = [];
+  for (const [id, e] of Object.entries(ents2)) {
+    const meta = { id, entities: e.records.map((r) => ({ entityId: r.entity_id, asymIds: r.asym_ids,
+      regions: (r.uniprot_aligned_regions || []).flatMap((u) => u.regions.map((g) => ({ acc: u.accession, entityBeg: g.entity_beg_seq_id, refBeg: g.ref_beg_seq_id, length: g.length }))) })) };
+    mr1.push(...buildChains(meta, parseAtomSite(fs.readFileSync(path.join(MR1, 'rcsb_pdb', id + '.cif'), 'utf8')), 'Q95460'));
+  }
+  console.log('MR1 chains:', mr1.map((c) => c.key + '[' + c.ligands.filter((l) => !l.additive).map((l) => l.comp).join('+') + ']').join(' '));
+  console.log('  residue at UniProt 43 / 65:', mr1.map((c) => [c.resName[c.unpToRes.get(43)], c.resName[c.unpToRes.get(65)]].join('/')).join(' '));
+  const prof2 = coverageProfile(mr1), reg2 = defaultRegion(prof2);
+  const G2 = analyseGlobal(mr1, reg2);
+  console.log(`  MR1 region ${reg2.lo}-${reg2.hi}, ${G2.included.length} chains, core ${G2.core.length}`);
+  check(mr1.length >= 5 && G2.included.length >= 5, 'MR1 chains extracted from TCR complexes and superposed');
+}
+
 const pdb = chainToPDB(c2hyy);
 check(pdb.split('\n').filter((l) => l.startsWith('HETATM')).length > 30 && /^ATOM  .{6} CA  THR A 315/m.test(pdb), 'PDB export: ligand HETATM + UniProt numbering');
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');

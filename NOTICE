@@ -1,0 +1,13 @@
+PocketScape
+Copyright 2026 Jamal Shamsara
+https://molspur.de · https://github.com/shamsaraj/PocketScape
+
+This product includes software developed by others, each under its own licence:
+- 3Dmol.js (lib/3Dmol-min.js), BSD-3-Clause, see lib/3Dmol-LICENSE.txt
+- Red Hat Display and Red Hat Text fonts (fonts/), SIL Open Font License 1.1, see fonts/OFL.txt
+
+The names "MolSpur" and "PocketScape" and the MolSpur logo (logo-white.svg, favicon.svg)
+are not licensed under the Apache License; see section 6 of LICENSE.
+
+Structure data are fetched at run time from RCSB PDB (CC0 1.0) and protein
+annotations from UniProt (CC BY 4.0); no data are redistributed with this software.

@@ -60,6 +60,10 @@ python3 tests/ui_test.py /path/to/fixtures out/     # needs playwright + Chrome,
 
 Semantic versioning (`MAJOR.MINOR.PATCH`). Bump `VERSION`, `js/version.js` and `CHANGELOG.md` together, commit, then tag: `git tag -a v0.2.0 -m "v0.2.0"`.
 
-## Data and licences
+## Licence
 
-Structures and annotations: RCSB PDB (CC0). Protein names: UniProt (CC BY 4.0). Viewer: 3Dmol.js (BSD-3-Clause, see `lib/3Dmol-LICENSE.txt`).
+Copyright 2026 Jamal Shamsara. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).
+The MolSpur name and logo are not covered by the licence.
+
+Bundled third-party code: 3Dmol.js (BSD-3-Clause, `lib/3Dmol-LICENSE.txt`), Red Hat fonts (SIL OFL 1.1, `fonts/OFL.txt`).
+Data at run time: RCSB PDB (CC0 1.0), UniProt (CC BY 4.0).

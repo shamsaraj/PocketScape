@@ -8,6 +8,7 @@
 - Labels: pocket residues, chosen residues or off; optionally on every shown object (capped at 400 labels).
 - Per-residue deviation chart (pocket mode): mean deviation of each pocket residue from the ensemble medoid, with per-cluster means; click a bar to label the residue.
 - MR1 (Q95460) added to the examples.
+- `serve.py` / `start.command`: if PocketScape already runs on the port, just open the browser; if another program uses it, take the next free port.
 
 ## 0.2.0 (2026-12-04)
 

@@ -33,7 +33,12 @@ const S = {
   labelMode: 'auto', labelSet: new Set(), labelAll: false,
   showChips: true, showSeq: false, seqKey: null, seqCache: new Map(),
   pending: null,              // edited pocket residue set (pocket mode)
+  repAll: { prot: 'cartoon', res: 'sticks', lig: 'default' },   // display for all entries (defaults = original look)
+  objStyle: new Map(),        // key -> {color, prot, res, lig}: overrides for one entry
+  lig2d: { on: false, comp: null }, compInfo: new Map(),
 };
+const effColor = (key) => S.objStyle.get(key)?.color || S.colors.get(key) || GREY;
+const isStyled = (key) => { const o = S.objStyle.get(key); return !!(o && (o.prot || o.res || o.lig)); };
 
 // ------------------------------------------------------------------ status / tooltip
 function showProgress(frac, text) {
@@ -276,7 +281,8 @@ function renderObjects() {
       const d = i === S.med[c] ? 'rep' : (v.Draw[i * v.n + S.med[c]]).toFixed(2);
       const comp = v.kind === 'pocket' ? S.pocket.perChain[key]?.completeness : null;
       html += `<div class="obj" data-key="${esc(key)}"><input type="checkbox" ${S.visible.has(key) ? 'checked' : ''} aria-label="show ${esc(key)}">` +
-        `<span class="k ${repSet.has(i) ? 'rep' : ''} ${key === S.refKey ? 'ref' : ''}" title="Show only this object">${esc(key)}</span>` +
+        `<button class="sw ${S.objStyle.get(key)?.color ? 'custom' : ''}" style="background:${effColor(key)}" title="Colour and display of ${esc(key)}" aria-label="Display options for ${esc(key)}"></button>` +
+        `<span class="k ${repSet.has(i) ? 'rep' : ''} ${key === S.refKey ? 'ref' : ''} ${isStyled(key) ? 'styled' : ''}" title="Show only this object">${esc(key)}</span>` +
         `<span class="d" title="${esc(ch?.title || '')}">${ch?.resolution ? ch.resolution.toFixed(1) + ' Å' : esc(ch?.method || '')}${ligText(key) ? ' · ' + esc(ligText(key)) : ''}${comp !== null && comp < 1 ? ` · ${Math.round(comp * 100)}%` : ''}</span>` +
         `<span class="r" title="RMSD to cluster representative">${d}</span></div>`;
     }
@@ -290,7 +296,8 @@ function renderObjects() {
       const ch = S.chainByKey.get(key);
       const comp = v.kind === 'pocket' ? S.pocket.perChain[key]?.completeness : null;
       const showable = v.kind === 'pocket';
-      html += `<div class="obj dim" data-key="${esc(key)}"><input type="checkbox" ${showable ? '' : 'disabled'} ${S.visible.has(key) ? 'checked' : ''}><span class="k">${esc(key)}</span>` +
+      html += `<div class="obj dim" data-key="${esc(key)}"><input type="checkbox" ${showable ? '' : 'disabled'} ${S.visible.has(key) ? 'checked' : ''}>` +
+        (showable ? `<button class="sw ${S.objStyle.get(key)?.color ? 'custom' : ''}" style="background:${effColor(key)}" title="Colour and display of ${esc(key)}"></button>` : '<span></span>') + `<span class="k">${esc(key)}</span>` +
         `<span class="d">${ch?.resolution ? ch.resolution.toFixed(1) + ' Å' : ''}${comp !== null ? ` · ${Math.round(comp * 100)}% of pocket` : ` · UniProt ${ch.lo}–${ch.hi}`}</span><span class="r"></span></div>`;
     }
   }
@@ -299,6 +306,8 @@ function renderObjects() {
 }
 
 $('objects').addEventListener('click', (e) => {
+  const sw = e.target.closest('.sw');
+  if (sw) { openObjPop(sw.closest('.obj').dataset.key, sw.getBoundingClientRect()); return; }
   const head = e.target.closest('.cl-head');
   if (head && head.dataset.cl !== undefined) {
     const c = +head.dataset.cl; const keys = S.view.keys.filter((_, i) => S.labels[i] === c);
@@ -327,7 +336,10 @@ async function refresh({ zoom = false } = {}) {
     viewer.addModel(key, pdb, S.chainByKey.get(key)?.ligands);
   }
   if (token !== refreshToken) return;
-  viewer.setVisible(S.visible); viewer.setColors(S.colors);
+  viewer.setVisible(S.visible);
+  viewer.setColors(new Map([...S.visible].map((k) => [k, effColor(k)])));
+  viewer.reps = S.repAll; viewer.objStyle = S.objStyle;
+  if (S.lig2d.on) renderLig2d();
   viewer.render({ zoom });
   const idx = new Map(v.keys.map((k, i) => [k, i]));
   const visIdx = new Set([...S.visible].map((k) => idx.get(k)).filter((i) => i !== undefined));
@@ -529,6 +541,119 @@ function renderResChart() {
   const p = S.pocket;
   resBars.set({ P: p.residues, names: p.names, dev: p.resDev, n: p.keys.length, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), labelled: new Set(labelResidues()), maxClusters: 8 });
   $('resLegend').innerHTML = `medoid: <b>${esc(p.keys[p.medoid] || '')}</b>`;
+}
+
+// ------------------------------------------------------------------ display options (all entries / one entry)
+const REP_PROT = [['cartoon', 'Cartoon'], ['lines', 'Lines'], ['sticks', 'Sticks'], ['ballstick', 'Ball and stick']];
+const REP_RES = [['sticks', 'Sticks'], ['lines', 'Lines'], ['ballstick', 'Ball and stick']];
+const REP_LIG = [['default', 'Default'], ['sticks', 'Sticks'], ['ballstick', 'Ball and stick'], ['lines', 'Lines'], ['spheres', 'Spheres']];
+[['repProt', 'prot'], ['repRes', 'res'], ['repLig', 'lig']].forEach(([id, k]) => $(id).addEventListener('change', () => { S.repAll[k] = $(id).value; refresh(); }));
+
+let popKey = null;
+function openObjPop(key, rect) {
+  popKey = key;
+  const o = S.objStyle.get(key) || {};
+  const opt = (list, cur) => `<option value="">Like all (${esc(list.find(([v]) => v === S.repAll[cur === 'p' ? 'prot' : cur === 'r' ? 'res' : 'lig'])?.[1] || '')})</option>` +
+    list.map(([v, t]) => `<option value="${v}" ${(cur === 'p' ? o.prot : cur === 'r' ? o.res : o.lig) === v ? 'selected' : ''}>${t}</option>`).join('');
+  const pop = $('objPop');
+  pop.innerHTML = `<h3>${esc(key)}</h3>
+    <label>Colour</label><span class="row"><input type="color" id="popColor" value="${effColor(key)}"><button class="link small" id="popColorReset">cluster colour</button></span>
+    <label for="popProt">Protein</label><select id="popProt" class="mini">${opt(REP_PROT, 'p')}</select>
+    <label for="popRes">Pocket residues</label><select id="popRes" class="mini">${opt(REP_RES, 'r')}</select>
+    <label for="popLig">Ligands</label><select id="popLig" class="mini">${opt(REP_LIG, 'l')}</select>
+    <div class="full"><button class="link small" id="popReset">reset this entry</button><button class="btn-sm" id="popClose">Close</button></div>`;
+  pop.classList.remove('hidden');
+  const w = 250, h = pop.offsetHeight || 190;
+  pop.style.left = `${Math.min(window.innerWidth - w - 8, rect.right + 8)}px`;
+  pop.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, rect.top - 10))}px`;
+}
+function updateObj(key, patch) {
+  const o = { ...(S.objStyle.get(key) || {}), ...patch };
+  for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+  if (Object.keys(o).length) S.objStyle.set(key, o); else S.objStyle.delete(key);
+  if (!S.visible.has(key)) S.visible.add(key);
+  renderObjects(); refresh();
+}
+$('objPop').addEventListener('input', (e) => { if (e.target.id === 'popColor' && popKey) updateObj(popKey, { color: e.target.value }); });
+$('objPop').addEventListener('change', (e) => {
+  if (!popKey) return;
+  if (e.target.id === 'popProt') updateObj(popKey, { prot: e.target.value });
+  if (e.target.id === 'popRes') updateObj(popKey, { res: e.target.value });
+  if (e.target.id === 'popLig') updateObj(popKey, { lig: e.target.value });
+});
+$('objPop').addEventListener('click', (e) => {
+  if (!popKey) return;
+  if (e.target.id === 'popColorReset') { updateObj(popKey, { color: null }); $('popColor').value = effColor(popKey); }
+  if (e.target.id === 'popReset') { S.objStyle.delete(popKey); renderObjects(); refresh(); $('objPop').classList.add('hidden'); popKey = null; }
+  if (e.target.id === 'popClose') { $('objPop').classList.add('hidden'); popKey = null; }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!popKey || e.target.closest('#objPop') || e.target.closest('.obj .sw')) return;
+  $('objPop').classList.add('hidden'); popKey = null;
+});
+
+// ------------------------------------------------------------------ 2D ligand (SMILES from the PDB Chemical Component Dictionary, drawn with SmilesDrawer)
+let smilesLib = null;
+function loadSmilesDrawer() {
+  if (smilesLib) return smilesLib;
+  smilesLib = new Promise((resolve, reject) => {
+    const sc = document.createElement('script'); sc.src = 'lib/smiles-drawer.min.js';
+    sc.onload = () => resolve(window.SmilesDrawer); sc.onerror = () => reject(new Error('SmilesDrawer could not be loaded'));
+    document.head.appendChild(sc);
+  });
+  return smilesLib;
+}
+function shownLigandComps() {
+  const keys = [...S.visible];
+  const comps = new Map();
+  for (const key of keys) {
+    const c = S.chainByKey.get(key); if (!c) continue;
+    let idx = c.ligands.map((_, i) => i);
+    if (S.mode === 'pocket' && S.pocket) idx = S.pocket.perChain[key]?.ligands || [];
+    for (const i of idx) { const L = c.ligands[i]; if (!L.additive && !comps.has(L.comp)) comps.set(L.comp, L.name); }
+  }
+  return comps;
+}
+$('opt2d').addEventListener('change', () => { S.lig2d.on = $('opt2d').checked; $('lig2d').classList.toggle('hidden', !S.lig2d.on); if (S.lig2d.on) renderLig2d(); });
+$('lig2dClose').addEventListener('click', () => { S.lig2d.on = false; $('opt2d').checked = false; $('lig2d').classList.add('hidden'); });
+$('lig2dSel').addEventListener('change', () => { S.lig2d.comp = $('lig2dSel').value; renderLig2d(); });
+let lig2dToken = 0;
+async function renderLig2d() {
+  const token = ++lig2dToken;
+  $('lig2d').style.bottom = `${(document.querySelector('.vtools')?.offsetHeight || 40) + 22}px`;
+  const comps = shownLigandComps();
+  const pocketComp = S.mode === 'pocket' && S.pocket?.sel && (S.pocket.sel.comp || (S.pocket.sel.kind === 'ligand' && S.chainByKey.get(S.pocket.sel.key)?.ligands[S.pocket.sel.lig]?.comp));
+  if (!S.lig2d.comp || !comps.has(S.lig2d.comp)) S.lig2d.comp = (pocketComp && comps.has(pocketComp)) ? pocketComp : [...comps.keys()][0] || null;
+  $('lig2dSel').innerHTML = comps.size ? [...comps.keys()].map((c) => `<option ${c === S.lig2d.comp ? 'selected' : ''}>${esc(c)}</option>`).join('') : '<option>no ligand in the shown entries</option>';
+  const svg = $('lig2dSvg'); svg.innerHTML = '';
+  if (!S.lig2d.comp) { $('lig2dInfo').textContent = ''; return; }
+  const comp = S.lig2d.comp;
+  try {
+    if (!S.compInfo.has(comp)) {
+      $('lig2dInfo').textContent = 'Loading…';
+      const got = await call('chemComps', { comps: [comp] });
+      for (const [k, v] of Object.entries(got)) S.compInfo.set(k, v);
+    }
+    const info = S.compInfo.get(comp);
+    const SD = await loadSmilesDrawer();
+    if (token !== lig2dToken) return;
+    $('lig2dInfo').innerHTML = `<b>${esc(comp)}</b> · ${esc((info.name || '').toLowerCase())}${info.formula ? ' · ' + esc(info.formula) : ''} · <a href="https://www.rcsb.org/ligand/${encodeURIComponent(comp)}" target="_blank" rel="noopener">RCSB</a>`;
+    if (!info.smiles) { $('lig2dInfo').innerHTML += '<br>No SMILES available for this component.'; return; }
+    const w = svg.clientWidth || 244, h = svg.clientHeight || 200;
+    const drawer = new SD.SvgDrawer({ width: w, height: h, padding: 8, compactDrawing: false, bondThickness: 2.2, fontSizeLarge: 14, fontSizeSmall: 9, fontFamily: '"Red Hat Text", system-ui, sans-serif',
+      themes: { molspur: { C: '#E6F1F3', O: '#FF7A6E', N: '#7FB2FF', F: '#90E050', CL: '#4FD06A', BR: '#D9785A', I: '#C27BE0', P: '#FFA040', S: '#F2D04A', B: '#F5B5A0', SI: '#E0C890', H: '#9FB9C2', BACKGROUND: '#0F2F44' } } });
+    SD.parse(info.smiles, (tree) => {
+      if (token !== lig2dToken) return;
+      drawer.draw(tree, svg, 'molspur');
+      // fit the drawing to the panel
+      try {
+        const b = svg.getBBox(), pad = 6;
+        svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        svg.style.width = '100%'; svg.style.height = '200px';
+      } catch { /* not rendered yet */ }
+    }, () => { $('lig2dInfo').innerHTML += '<br>This SMILES could not be drawn.'; });
+  } catch (err) { $('lig2dInfo').textContent = err.message; }
 }
 
 // ------------------------------------------------------------------ exports

@@ -23,6 +23,7 @@ Opening `index.html` directly from disk does not work: browsers block Web Worker
 3. **Global clusters.** Each chain is one object (`2HYY_A`, `2HYY_B`, …). The default region is the best-covered domain; drag on the coverage track to choose another. Chains are superposed on the common core Cα (iterative fit, outliers > 2 Å rejected, PyMOL-style). Pairwise Cα RMSD over the common core → average-linkage clustering, cut with the slider. ★ = cluster representative (medoid).
 4. **Pocket clusters.** Click a ligand or residue in 3D, or type `STI`, `T315`, `315` or `2HYY_A:STI`. Residues within 6 Å (UniProt numbering) define the pocket; chains are re-clustered on the heavy-atom RMSD of those residues (fit on pocket backbone, symmetric side chains matched; chains with < 60 % of the pocket left out). Only the pocket residues and pocket ligands of the selected objects are shown.
    Edit the pocket by hand in the residue bar or the sequence bar (click mode "Edit pocket"), then "Re-cluster". The per-residue chart shows which residues differ between clusters (deviation from the ensemble medoid, mean per cluster). Labels: pocket residues, chosen residues (click mode "Label") or off, on the first or on every shown object.
+   **Display**: representations for all entries in the Display card; for one entry, click its colour square in the Objects list (own colour and representations). "2D ligand" in the toolbar shows the 2D structure of a ligand (SMILES from the PDB Chemical Component Dictionary, drawn with SmilesDrawer).
 5. **Export**: clusters CSV, RMSD matrix CSV, image, and a PyMOL script that fetches the same chains, applies the same superposition and groups/colours them by cluster.
 
 ## Method notes
@@ -66,5 +67,5 @@ Semantic versioning (`MAJOR.MINOR.PATCH`). Bump `VERSION`, `js/version.js` and `
 Copyright 2026 Jamal Shamsara. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).
 The MolSpur name and logo are not covered by the licence.
 
-Bundled third-party code: 3Dmol.js (BSD-3-Clause, `lib/3Dmol-LICENSE.txt`), Red Hat fonts (SIL OFL 1.1, `fonts/OFL.txt`).
+Bundled third-party code: 3Dmol.js (BSD-3-Clause, `lib/3Dmol-LICENSE.txt`), SmilesDrawer (MIT, `lib/smiles-drawer-LICENSE.md`), Red Hat fonts (SIL OFL 1.1, `fonts/OFL.txt`).
 Data at run time: RCSB PDB (CC0 1.0), UniProt (CC BY 4.0).

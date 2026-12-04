@@ -50,12 +50,19 @@
     <div class="vtools">
       <label><input type="checkbox" id="optLig" checked> Ligands</label>
       <label><input type="checkbox" id="optAdd"> Additives</label>
-      <label class="pocket-only"><input type="checkbox" id="optCtx"> Cartoon</label>
+      <label class="pocket-only" title="Show the rest of the protein around the pocket"><input type="checkbox" id="optCtx"> Rest of protein</label>
       <label>Labels <select id="optLab" class="mini" aria-label="Residue labels"><option value="auto">Pocket residues</option><option value="chosen">Chosen residues</option><option value="off">Off</option></select></label>
       <label title="Label every shown object, not only the first one"><input type="checkbox" id="optLabAll"> on all shown</label>
+      <label title="2D structure of a ligand"><input type="checkbox" id="opt2d"> 2D ligand</label>
       <label>Background <select id="optBg" class="mini" aria-label="Viewer background"><option value="#ffffff">White</option><option value="#0F2F44">Dark blue</option><option value="#000000">Black</option></select></label>
       <button class="btn-sm" id="btnZoom">Reset view</button>
     </div>
+    <div id="lig2d" class="lig2d hidden">
+      <div class="row"><select id="lig2dSel" class="mini grow" aria-label="Ligand"></select><button class="btn-sm" id="lig2dClose" title="Close">✕</button></div>
+      <svg id="lig2dSvg" class="lig2dsvg" role="img" aria-label="2D structure"></svg>
+      <div id="lig2dInfo" class="small muted"></div>
+    </div>
+    <div id="objPop" class="objpop hidden" role="dialog" aria-label="Display of one entry"></div>
     <div id="tip" class="tip hidden"></div>
     <div id="status" class="status hidden"><div class="bar"><span id="statusBar"></span></div><div id="statusText"></div></div>
   </section>
@@ -106,6 +113,16 @@
         <label title="Pocket = residues near any copy of this ligand code in the ensemble"><input type="checkbox" id="pUnion"> all copies</label>
       </div>
       <div id="pocketInfo" class="small"></div>
+    </section>
+
+    <section class="card" id="displayCard">
+      <div class="card-head"><h2>Display</h2><span class="muted small">all entries</span></div>
+      <div class="dispgrid">
+        <label for="repProt">Protein</label><select id="repProt" class="mini"><option value="cartoon">Cartoon</option><option value="lines">Lines</option><option value="sticks">Sticks</option><option value="ballstick">Ball and stick</option></select>
+        <label for="repRes">Pocket residues</label><select id="repRes" class="mini"><option value="sticks">Sticks</option><option value="lines">Lines</option><option value="ballstick">Ball and stick</option></select>
+        <label for="repLig">Ligands</label><select id="repLig" class="mini"><option value="default" title="Sticks; ball and stick in pocket view">Default</option><option value="sticks">Sticks</option><option value="ballstick">Ball and stick</option><option value="lines">Lines</option><option value="spheres">Spheres</option></select>
+      </div>
+      <div class="muted small">For one entry: click its colour square in the Objects list.</div>
     </section>
 
     <section class="card">

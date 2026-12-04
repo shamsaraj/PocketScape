@@ -164,6 +164,8 @@ const handlers = {
     return chainToPDB(c);
   },
 
+  async chemComps({ comps }) { return rcsb.chemComps(comps); },
+
   async clearCache() { await rcsb.cacheClear(); return true; },
 };
 

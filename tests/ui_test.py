@@ -28,7 +28,13 @@ def route(r):
     if "search.rcsb.org" in url:
         return r.fulfill(status=200, content_type="application/json", body=json.dumps({"result_set": [{"identifier": k} for k in ents]}))
     if "data.rcsb.org/graphql" in url:
-        ids = json.loads(r.request.post_data)["variables"]["ids"]
+        body = json.loads(r.request.post_data)
+        if "chem_comp(" in body["query"]:
+            smi = {"STI": "Cc1ccc(cc1Nc2nccc(n2)c3cccnc3)NC(=O)c4ccc(cc4)CN5CCN(CC5)C"}
+            ids = re.findall(r'(c\d+): chem_comp\(comp_id:"(\w+)"\)', body["query"])
+            data = {a: {"chem_comp": {"id": c, "name": "IMATINIB" if c == "STI" else c, "formula": "C29 H31 N7 O" if c == "STI" else ""}, "rcsb_chem_comp_descriptor": {"SMILES_stereo": smi.get(c, ""), "SMILES": smi.get(c, "")}} for a, c in ids}
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
+        ids = body["variables"]["ids"]
         return r.fulfill(status=200, content_type="application/json", body=json.dumps({"data": {"entries": [entry(i) for i in ids if i in ents]}}))
     m = re.search(r"files\.rcsb\.org/download/(\w{4})\.cif\.gz", url)
     if m:
@@ -92,7 +98,18 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{OUT}/6_edit_labels.png")
     pg.uncheck("#optLabAll"); pg.wait_for_timeout(1500)
     pg.screenshot(path=f"{OUT}/7_chart.png")
+    # --- display options, one-entry style, 2D ligand
+    pg.check("#opt2d"); pg.wait_for_timeout(2500)
+    print("2D:", pg.inner_text("#lig2dInfo")[:80], "| svg children:", pg.eval_on_selector("#lig2dSvg", "e => e.childElementCount"))
+    pg.select_option("#repRes", "ballstick"); pg.wait_for_timeout(800)
+    pg.click("#objects .obj:not(.dim) .sw >> nth=0"); pg.wait_for_selector("#objPop:not(.hidden)")
+    pg.eval_on_selector("#popColor", "e => { e.value = '#ff00aa'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+    pg.select_option("#popRes", "lines"); pg.select_option("#popLig", "spheres"); pg.wait_for_timeout(800)
+    print("entry styled:", pg.eval_on_selector_all("#objects .k.styled", "els => els.map(e => e.textContent)"), "custom colour:", pg.eval_on_selector_all("#objects .sw.custom", "els => els.length"))
+    pg.click("#popClose"); pg.wait_for_timeout(500)
+    pg.screenshot(path=f"{OUT}/9_display_2d.png")
     pg.click("[data-act=global]"); pg.wait_for_timeout(800); print("back:", pg.inner_text("#clTitle"))
+    pg.select_option("#repProt", "lines"); pg.wait_for_timeout(1200)
     pg.screenshot(path=f"{OUT}/8_global_seq.png")
     pg.select_option("#optBg", "#000000"); pg.wait_for_timeout(600); pg.screenshot(path=f"{OUT}/5_black.png")
     pg.reload(); pg.wait_for_timeout(800); print("bg after reload:", pg.eval_on_selector("#optBg", "e => e.value"))

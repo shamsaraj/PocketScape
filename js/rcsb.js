@@ -97,6 +97,23 @@ export async function fetchMeta(ids, onProgress = () => {}) {
   return out;
 }
 
+// Chemical component (ligand) names, formulas and SMILES from the PDB Chemical Component Dictionary.
+const compCache = new Map();
+export async function chemComps(ids) {
+  const want = [...new Set(ids)].filter((c) => /^[A-Z0-9]{1,5}$/.test(c) && !compCache.has(c));
+  for (let i = 0; i < want.length; i += 40) {
+    const part = want.slice(i, i + 40);
+    const q = '{ ' + part.map((c, k) => `c${k}: chem_comp(comp_id:"${c}"){ chem_comp{ id name formula } rcsb_chem_comp_descriptor{ SMILES_stereo SMILES } }`).join(' ') + ' }';
+    const data = await graphql(q, {});
+    part.forEach((c, k) => {
+      const e = data && data['c' + k];
+      compCache.set(c, e ? { id: c, name: e.chem_comp?.name || '', formula: e.chem_comp?.formula || '',
+        smiles: e.rcsb_chem_comp_descriptor?.SMILES_stereo || e.rcsb_chem_comp_descriptor?.SMILES || '' } : { id: c, name: '', formula: '', smiles: '' });
+    });
+  }
+  return Object.fromEntries([...new Set(ids)].map((c) => [c, compCache.get(c) || { id: c, name: '', formula: '', smiles: '' }]));
+}
+
 // PDB ID -> UniProt accessions of its polymer entities.
 export async function pdbToUniprot(id) {
   const m = await fetchMeta([id.toUpperCase()]);

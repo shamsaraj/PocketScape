@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-04)
+
+- Display card: representation for all entries: protein (cartoon, lines, sticks, ball and stick), pocket residues (sticks, lines, ball and stick), ligands (default, sticks, ball and stick, lines, spheres). Defaults unchanged.
+- One entry: click its colour square in the Objects list to set its own colour and representations (overrides the cluster colour and the Display card).
+- 2D ligand panel (toolbar "2D ligand"): SMILES from the PDB Chemical Component Dictionary (RCSB Data API), drawn in the browser with SmilesDrawer (MIT, loaded only when the panel is opened); name, formula, link to RCSB.
+- Toolbar: "Cartoon" renamed "Rest of protein" (pocket view); toolbar wraps on narrow screens.
+
 ## 0.3.0 (2026-12-04)
 
 - Editable pocket: the residue bar above the viewer (toggle "Residues") lists the pocket residues; click to remove or add, then "Re-cluster". "Back to the automatic set" restores the cutoff-based pocket.

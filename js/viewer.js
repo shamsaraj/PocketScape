@@ -13,6 +13,17 @@ function scheme(carbonHex) {
 }
 const hexNum = (h) => parseInt(h.replace('#', ''), 16);
 
+// Atom representations shared by protein, pocket residues and ligands (element colours, carbon = object colour).
+function repStyle(rep, cs, part) {
+  switch (rep) {
+    case 'lines': return { line: { colorscheme: cs } };
+    case 'ballstick': return { stick: { radius: 0.1, colorscheme: cs }, sphere: { scale: 0.22, colorscheme: cs } };
+    case 'spheres': return { sphere: { colorscheme: cs } };
+    case 'sticks':
+    default: return { stick: { radius: part === 'ligand' ? 0.2 : part === 'protein' ? 0.12 : 0.14, colorscheme: cs } };
+  }
+}
+
 export class EnsembleViewer {
   constructor(el, { onPick, onHover } = {}) {
     this.el = el;
@@ -26,6 +37,8 @@ export class EnsembleViewer {
     this.mode = { kind: 'global' };
     this.opts = { context: false, ligands: true, additives: false, surface: false };
     this.labels = { residues: [], all: false };
+    this.reps = { prot: 'cartoon', res: 'sticks', lig: 'default' };   // defaults = the original look
+    this.objStyle = new Map();   // key -> {prot, res, lig} overrides
     this.onPick = onPick; this.onHover = onHover;
     this.v.setHoverDuration(80);
     this._firstZoom = true;
@@ -74,21 +87,23 @@ export class EnsembleViewer {
       m.setStyle({}, {});
       if (!this.visible.has(key)) continue;
       const col = this.colors.get(key) || '#9aa7ad';
-      const cnum = hexNum(col);
+      const cs = scheme(hexNum(col));
+      const o = this.objStyle.get(key) || {};
+      const prot = o.prot || this.reps.prot, res = o.res || this.reps.res, lig = o.lig || this.reps.lig;
       if (this.mode.kind === 'global') {
-        m.setStyle({ chain: ['A', 'X'] }, { cartoon: { color: col, thickness: 0.4 } });
+        m.setStyle({ chain: ['A', 'X'] }, prot === 'cartoon' ? { cartoon: { color: col, thickness: 0.4 } } : repStyle(prot, cs, 'protein'));
         if (this.opts.ligands) {
           const resi = this.ligandResi(key, false);
-          if (resi.length) m.setStyle({ chain: 'L', resi }, { stick: { radius: 0.18, colorscheme: scheme(cnum) } });
+          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.18, colorscheme: cs } } : repStyle(lig, cs, 'ligand'));
         }
       } else {
         const P = this.mode.residues;
-        if (this.opts.context) m.setStyle({ chain: ['A', 'X'] }, { cartoon: { color: col, opacity: 0.35, thickness: 0.2 } });
-        v.addStyle({ model: m, chain: 'A', resi: P }, { stick: { radius: 0.14, colorscheme: scheme(cnum) } });
-        v.addStyle({ model: m, chain: 'A', resi: P, atom: 'CA' }, { sphere: { radius: 0.22, color: col } });
+        if (this.opts.context) m.setStyle({ chain: ['A', 'X'] }, prot === 'cartoon' ? { cartoon: { color: col, opacity: 0.35, thickness: 0.2 } } : repStyle(prot, cs, 'protein'));
+        v.addStyle({ model: m, chain: 'A', resi: P }, repStyle(res, cs, 'residue'));
+        v.addStyle({ model: m, chain: 'A', resi: P, atom: 'CA' }, { sphere: { radius: res === 'lines' ? 0.15 : 0.22, color: col } });
         if (this.opts.ligands) {
           const resi = this.ligandResi(key, true);
-          if (resi.length) m.setStyle({ chain: 'L', resi }, { stick: { radius: 0.2, colorscheme: scheme(cnum) }, sphere: { scale: 0.2, colorscheme: scheme(cnum) } });
+          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.2, colorscheme: cs }, sphere: { scale: 0.2, colorscheme: cs } } : repStyle(lig, cs, 'ligand'));
         }
       }
     }

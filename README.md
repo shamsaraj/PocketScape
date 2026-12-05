@@ -6,6 +6,10 @@ Pocket conformations across the PDB. PocketScape collects every PDB structure of
 
 **Try it:** https://molspur.de/tools/pocketscape/ · https://molspur.de · Version: see `VERSION` and `CHANGELOG.md`.
 
+![PocketScape with MR1 (Q95460): 160 chains from 89 entries, the pocket edited to Lys65, Trp91 and Arg116, two structures shown](screenshot.png)
+
+*MR1 (Q95460): 160 chains from 89 PDB entries, clustered on a hand-edited pocket (Lys65, Trp91, Arg116). Shown: 4GUP_C with 6-formylpterin (teal) and 5U72_C with 5-hydroxydiclofenac (orange); Trp91 changes its position with the ligand.*
+
 ## Run it locally
 
 Requires Python 3 (only to serve the files; all computation runs in the browser).

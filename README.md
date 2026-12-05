@@ -2,7 +2,9 @@
 
 Pocket conformations across the PDB. PocketScape collects every PDB structure of one protein, superposes them in UniProt numbering and clusters them by conformation: globally, and around any pocket you pick by clicking a ligand or residue. Runs entirely in the browser.
 
-https://molspur.de · Version: see `VERSION` and `CHANGELOG.md`.
+[![PocketScape: MR1 Trp91 in the 6-formylpterin (4GUP) and 5-hydroxydiclofenac (5U72) complexes, superposed](preview.png)](https://molspur.de/tools/pocketscape/)
+
+**Try it:** https://molspur.de/tools/pocketscape/ · https://molspur.de · Version: see `VERSION` and `CHANGELOG.md`.
 
 ## Run it locally
 

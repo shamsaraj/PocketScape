@@ -1,0 +1,6 @@
+# molspur.de (all-inkl, Apache): browsers revalidate the tool's files on every visit, so updates show at once.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

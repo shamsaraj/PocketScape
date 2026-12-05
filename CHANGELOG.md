@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 (2026-12-05)
+
+- Prepared for molspur.de/tools/pocketscape/: logo and "molspur.de" links open in the same tab; `.htaccess` makes browsers revalidate the tool's files (updates show at once).
+
 ## 0.4.2 (2026-12-05)
 
 - Per-residue chart: pointing at a cluster dot lists that cluster's structures with their deviation at this residue.

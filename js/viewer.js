@@ -39,6 +39,7 @@ export class EnsembleViewer {
     this.labels = { residues: [], all: false };
     this.reps = { prot: 'cartoon', res: 'sticks', lig: 'default' };   // defaults = the original look
     this.objStyle = new Map();   // key -> {prot, res, lig} overrides
+    this.ligColors = new Map();  // key -> ligand carbon colour, when it differs from the structure colour
     this.onPick = onPick; this.onHover = onHover;
     this.v.setHoverDuration(80);
     this._firstZoom = true;
@@ -88,13 +89,14 @@ export class EnsembleViewer {
       if (!this.visible.has(key)) continue;
       const col = this.colors.get(key) || '#9aa7ad';
       const cs = scheme(hexNum(col));
+      const lcs = this.ligColors.has(key) ? scheme(hexNum(this.ligColors.get(key))) : cs;   // own ligand colour, if set
       const o = this.objStyle.get(key) || {};
       const prot = o.prot || this.reps.prot, res = o.res || this.reps.res, lig = o.lig || this.reps.lig;
       if (this.mode.kind === 'global') {
         m.setStyle({ chain: ['A', 'X'] }, prot === 'cartoon' ? { cartoon: { color: col, thickness: 0.4 } } : repStyle(prot, cs, 'protein'));
         if (this.opts.ligands) {
           const resi = this.ligandResi(key, false);
-          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.18, colorscheme: cs } } : repStyle(lig, cs, 'ligand'));
+          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.18, colorscheme: lcs } } : repStyle(lig, lcs, 'ligand'));
         }
       } else {
         const P = this.mode.residues;
@@ -103,7 +105,7 @@ export class EnsembleViewer {
         v.addStyle({ model: m, chain: 'A', resi: P, atom: 'CA' }, { sphere: { radius: res === 'lines' ? 0.15 : 0.22, color: col } });
         if (this.opts.ligands) {
           const resi = this.ligandResi(key, true);
-          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.2, colorscheme: cs }, sphere: { scale: 0.2, colorscheme: cs } } : repStyle(lig, cs, 'ligand'));
+          if (resi.length) m.setStyle({ chain: 'L', resi }, lig === 'default' ? { stick: { radius: 0.2, colorscheme: lcs }, sphere: { scale: 0.2, colorscheme: lcs } } : repStyle(lig, lcs, 'ligand'));
         }
       }
     }

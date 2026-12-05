@@ -105,8 +105,24 @@ with sync_playwright() as p:
     pg.click("#objects .obj:not(.dim) .sw >> nth=0"); pg.wait_for_selector("#objPop:not(.hidden)")
     pg.eval_on_selector("#popColor", "e => { e.value = '#ff00aa'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
     pg.select_option("#popRes", "lines"); pg.select_option("#popLig", "spheres"); pg.wait_for_timeout(800)
+    pg.eval_on_selector("#popLigColor", "e => { e.value = '#00cc44'; e.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(600)
+    print("swatch:", pg.eval_on_selector("#objects .obj:not(.dim) .sw.custom", "e => e.style.background")[:90])
     print("entry styled:", pg.eval_on_selector_all("#objects .k.styled", "els => els.map(e => e.textContent)"), "custom colour:", pg.eval_on_selector_all("#objects .sw.custom", "els => els.length"))
     pg.click("#popClose"); pg.wait_for_timeout(500)
+    # chart: sweep the pointer over the dots; the tooltip must name structures and stay inside the window
+    box = pg.eval_on_selector("#resbars", "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+    found = None
+    for col in range(32):
+        x = box[0] + 34 + (col + 0.5) * ((box[2] - 40) / 32)
+        if x > box[0] + box[2] - 4: break
+        for y in range(int(box[1] + 8), int(box[1] + box[3] - 34), 3):
+            pg.mouse.move(x, y)
+            t = pg.inner_text("#tip") if pg.is_visible("#tip") else ""
+            if t.find("cluster") >= 0 and t.find("Å") >= 0 and "point at" not in t:
+                found = (t.replace("\n", " | ")[:160], pg.eval_on_selector("#tip", "e => [e.getBoundingClientRect().right, window.innerWidth]")); break
+        if found: break
+    print("dot tooltip:", found)
+    if found: pg.screenshot(path=f"{OUT}/10_dot_tip.png")
     pg.screenshot(path=f"{OUT}/9_display_2d.png")
     pg.click("[data-act=global]"); pg.wait_for_timeout(800); print("back:", pg.inner_text("#clTitle"))
     pg.select_option("#repProt", "lines"); pg.wait_for_timeout(1200)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-12-05)
+
+- Per-residue chart: pointing at a cluster dot lists that cluster's structures with their deviation at this residue.
+- Tooltips stay inside the window (they flip left of / above the pointer near the edges).
+- One entry: separate protein and ligand colours (the colour square is split diagonally when the ligand has its own colour).
+
 ## 0.4.1 (2026-12-04)
 
 - 2D ligand panel: one menu item per ligand and entry ("STI · 2HYY_A"); the caption names the entry and links to the ligand and the entry at RCSB.

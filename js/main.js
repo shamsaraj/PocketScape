@@ -39,6 +39,9 @@ const S = {
 };
 const effColor = (key) => S.objStyle.get(key)?.color || S.colors.get(key) || GREY;
 const isStyled = (key) => { const o = S.objStyle.get(key); return !!(o && (o.prot || o.res || o.lig)); };
+// colour square in the Objects list: split diagonally when the ligand has its own colour
+const swatchBg = (key) => { const l = S.objStyle.get(key)?.ligColor; return l ? `linear-gradient(135deg, ${effColor(key)} 50%, ${l} 50%)` : effColor(key); };
+const hasOwnColour = (key) => { const o = S.objStyle.get(key); return !!(o && (o.color || o.ligColor)); };
 
 // ------------------------------------------------------------------ status / tooltip
 function showProgress(frac, text) {
@@ -53,7 +56,15 @@ async function busy(text, fn) {
   try { return await fn(); } finally { S.busy = false; hideProgress(); }
 }
 const tip = $('tip');
-function showTip(html, x, y) { tip.innerHTML = html; tip.classList.remove('hidden'); tip.style.left = `${x + 14}px`; tip.style.top = `${y + 12}px`; }
+function showTip(html, x, y) {
+  tip.innerHTML = html; tip.classList.remove('hidden');
+  // keep the tooltip inside the window: flip to the left / above the pointer near the edges
+  const w = tip.offsetWidth, h = tip.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+  let left = x + 14, top = y + 12;
+  if (left + w > W - 8) left = Math.max(8, x - w - 14);
+  if (top + h > H - 8) top = Math.max(8, y - h - 12);
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+}
 function hideTip() { tip.classList.add('hidden'); }
 let mouse = { x: 0, y: 0 };
 document.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; });
@@ -281,7 +292,7 @@ function renderObjects() {
       const d = i === S.med[c] ? 'rep' : (v.Draw[i * v.n + S.med[c]]).toFixed(2);
       const comp = v.kind === 'pocket' ? S.pocket.perChain[key]?.completeness : null;
       html += `<div class="obj" data-key="${esc(key)}"><input type="checkbox" ${S.visible.has(key) ? 'checked' : ''} aria-label="show ${esc(key)}">` +
-        `<button class="sw ${S.objStyle.get(key)?.color ? 'custom' : ''}" style="background:${effColor(key)}" title="Colour and display of ${esc(key)}" aria-label="Display options for ${esc(key)}"></button>` +
+        `<button class="sw ${hasOwnColour(key) ? 'custom' : ''}" style="background:${swatchBg(key)}" title="Colour and display of ${esc(key)}" aria-label="Display options for ${esc(key)}"></button>` +
         `<span class="k ${repSet.has(i) ? 'rep' : ''} ${key === S.refKey ? 'ref' : ''} ${isStyled(key) ? 'styled' : ''}" title="Show only this object">${esc(key)}</span>` +
         `<span class="d" title="${esc(ch?.title || '')}">${ch?.resolution ? ch.resolution.toFixed(1) + ' Å' : esc(ch?.method || '')}${ligText(key) ? ' · ' + esc(ligText(key)) : ''}${comp !== null && comp < 1 ? ` · ${Math.round(comp * 100)}%` : ''}</span>` +
         `<span class="r" title="RMSD to cluster representative">${d}</span></div>`;
@@ -297,7 +308,7 @@ function renderObjects() {
       const comp = v.kind === 'pocket' ? S.pocket.perChain[key]?.completeness : null;
       const showable = v.kind === 'pocket';
       html += `<div class="obj dim" data-key="${esc(key)}"><input type="checkbox" ${showable ? '' : 'disabled'} ${S.visible.has(key) ? 'checked' : ''}>` +
-        (showable ? `<button class="sw ${S.objStyle.get(key)?.color ? 'custom' : ''}" style="background:${effColor(key)}" title="Colour and display of ${esc(key)}"></button>` : '<span></span>') + `<span class="k">${esc(key)}</span>` +
+        (showable ? `<button class="sw ${hasOwnColour(key) ? 'custom' : ''}" style="background:${swatchBg(key)}" title="Colour and display of ${esc(key)}"></button>` : '<span></span>') + `<span class="k">${esc(key)}</span>` +
         `<span class="d">${ch?.resolution ? ch.resolution.toFixed(1) + ' Å' : ''}${comp !== null ? ` · ${Math.round(comp * 100)}% of pocket` : ` · UniProt ${ch.lo}–${ch.hi}`}</span><span class="r"></span></div>`;
     }
   }
@@ -339,6 +350,7 @@ async function refresh({ zoom = false } = {}) {
   viewer.setVisible(S.visible);
   viewer.setColors(new Map([...S.visible].map((k) => [k, effColor(k)])));
   viewer.reps = S.repAll; viewer.objStyle = S.objStyle;
+  viewer.ligColors = new Map([...S.objStyle].filter(([, o]) => o.ligColor).map(([k, o]) => [k, o.ligColor]));
   if (S.lig2d.on) renderLig2d();
   viewer.render({ zoom });
   const idx = new Map(v.keys.map((k, i) => [k, i]));
@@ -531,15 +543,21 @@ $('topbars').addEventListener('change', (e) => { if (e.target.id === 'seqKey') {
 const resBars = new ResidueBars($('resbars'), {
   onHover: (info, e) => {
     if (!info) return hideTip();
+    if (info.structures) {
+      const MAX = 14, list = info.structures.slice(0, MAX).map((x) => `${esc(x.key)} <span style="opacity:.75">${x.v.toFixed(2)} Å</span>`);
+      showTip(`<span style="color:${clusterColor(info.cluster)}">●</span> <b>cluster ${info.cluster + 1}</b> · ${esc(info.name)} ${info.u} · mean ${info.clusterMean.toFixed(2)} Å<br>` +
+        list.join('<br>') + (info.structures.length > MAX ? `<br>… and ${info.structures.length - MAX} more` : ''), e.clientX, e.clientY);
+      return;
+    }
     const parts = info.perCluster.filter((x) => x.v === x.v).map((x) => `<span style="color:${clusterColor(x.c)}">●</span> ${x.c + 1}: ${x.v.toFixed(2)}`);
-    showTip(`<b>${esc(info.name)} ${info.u}</b> · mean ${info.mean === info.mean ? info.mean.toFixed(2) : 'n/a'} Å<br>${parts.join(' · ')}`, e.clientX, e.clientY);
+    showTip(`<b>${esc(info.name)} ${info.u}</b> · mean ${info.mean === info.mean ? info.mean.toFixed(2) : 'n/a'} Å<br>${parts.join(' · ')}<br><span style="opacity:.7">point at a dot to see its structures</span>`, e.clientX, e.clientY);
   },
   onClick: (u) => { const was = S.click; S.click = 'label'; residueClick(u); S.click = was; },
 });
 function renderResChart() {
   if (S.mode !== 'pocket' || !S.pocket || !S.labels) return;
   const p = S.pocket;
-  resBars.set({ P: p.residues, names: p.names, dev: p.resDev, n: p.keys.length, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), labelled: new Set(labelResidues()), maxClusters: 8 });
+  resBars.set({ P: p.residues, names: p.names, dev: p.resDev, keys: p.keys, n: p.keys.length, labels: S.labels, colors: [...Array(S.k).keys()].map(clusterColor), labelled: new Set(labelResidues()), maxClusters: 8 });
   $('resLegend').innerHTML = `medoid: <b>${esc(p.keys[p.medoid] || '')}</b>`;
 }
 
@@ -557,7 +575,8 @@ function openObjPop(key, rect) {
     list.map(([v, t]) => `<option value="${v}" ${(cur === 'p' ? o.prot : cur === 'r' ? o.res : o.lig) === v ? 'selected' : ''}>${t}</option>`).join('');
   const pop = $('objPop');
   pop.innerHTML = `<h3>${esc(key)}</h3>
-    <label>Colour</label><span class="row"><input type="color" id="popColor" value="${effColor(key)}"><button class="link small" id="popColorReset">cluster colour</button></span>
+    <label>Protein colour</label><span class="row"><input type="color" id="popColor" value="${effColor(key)}"><button class="link small" id="popColorReset">cluster colour</button></span>
+    <label>Ligand colour</label><span class="row"><input type="color" id="popLigColor" value="${o.ligColor || effColor(key)}"><button class="link small" id="popLigColorReset">like protein</button></span>
     <label for="popProt">Protein</label><select id="popProt" class="mini">${opt(REP_PROT, 'p')}</select>
     <label for="popRes">Pocket residues</label><select id="popRes" class="mini">${opt(REP_RES, 'r')}</select>
     <label for="popLig">Ligands</label><select id="popLig" class="mini">${opt(REP_LIG, 'l')}</select>
@@ -574,7 +593,11 @@ function updateObj(key, patch) {
   if (!S.visible.has(key)) S.visible.add(key);
   renderObjects(); refresh();
 }
-$('objPop').addEventListener('input', (e) => { if (e.target.id === 'popColor' && popKey) updateObj(popKey, { color: e.target.value }); });
+$('objPop').addEventListener('input', (e) => {
+  if (!popKey) return;
+  if (e.target.id === 'popColor') { updateObj(popKey, { color: e.target.value }); if (!S.objStyle.get(popKey)?.ligColor) $('popLigColor').value = e.target.value; }
+  if (e.target.id === 'popLigColor') updateObj(popKey, { ligColor: e.target.value });
+});
 $('objPop').addEventListener('change', (e) => {
   if (!popKey) return;
   if (e.target.id === 'popProt') updateObj(popKey, { prot: e.target.value });
@@ -583,7 +606,8 @@ $('objPop').addEventListener('change', (e) => {
 });
 $('objPop').addEventListener('click', (e) => {
   if (!popKey) return;
-  if (e.target.id === 'popColorReset') { updateObj(popKey, { color: null }); $('popColor').value = effColor(popKey); }
+  if (e.target.id === 'popColorReset') { updateObj(popKey, { color: null }); $('popColor').value = effColor(popKey); if (!S.objStyle.get(popKey)?.ligColor) $('popLigColor').value = effColor(popKey); }
+  if (e.target.id === 'popLigColorReset') { updateObj(popKey, { ligColor: null }); $('popLigColor').value = effColor(popKey); }
   if (e.target.id === 'popReset') { S.objStyle.delete(popKey); renderObjects(); refresh(); $('objPop').classList.add('hidden'); popKey = null; }
   if (e.target.id === 'popClose') { $('objPop').classList.add('hidden'); popKey = null; }
 });

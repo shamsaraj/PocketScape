@@ -155,9 +155,13 @@ export const resShort = (name, u) => (AA1[name] || (name ? name[0] : '?')) + u;
 
 export class ResidueBars {
   constructor(cv, { onHover, onClick } = {}) {
-    this.cv = cv; this.onHover = onHover; this.onClick = onClick; this.data = null; this.stats = null; this.hover = -1;
-    cv.addEventListener('mousemove', (e) => { const k = this.pick(e); if (k !== this.hover) { this.hover = k; this.draw(); } if (this.onHover) this.onHover(k >= 0 ? this.info(k) : null, e); });
-    cv.addEventListener('mouseleave', () => { this.hover = -1; this.draw(); this.onHover && this.onHover(null); });
+    this.cv = cv; this.onHover = onHover; this.onClick = onClick; this.data = null; this.stats = null; this.hover = -1; this.hoverDot = -1;
+    cv.addEventListener('mousemove', (e) => {
+      const k = this.pick(e), dot = k >= 0 ? this.pickDot(k, e) : -1;
+      if (k !== this.hover || dot !== this.hoverDot) { this.hover = k; this.hoverDot = dot; this.draw(); }
+      if (this.onHover) this.onHover(k >= 0 ? this.info(k, dot) : null, e);
+    });
+    cv.addEventListener('mouseleave', () => { this.hover = -1; this.hoverDot = -1; this.draw(); this.onHover && this.onHover(null); });
     cv.addEventListener('click', (e) => { const k = this.pick(e); if (k >= 0 && this.onClick) this.onClick(this.data.P[k]); });
   }
   set(data) {
@@ -181,7 +185,8 @@ export class ResidueBars {
     }
     let ymax = 0.5;
     for (let k = 0; k < m; k++) { if (mean[k] > ymax) ymax = mean[k]; for (const a of cmean) if (a[k] > ymax) ymax = a[k]; }
-    this.stats = { mean, clusters, cmean, ymax: ymax * 1.08 };
+    const members = clusters.map((c) => { const a = []; for (let i = 0; i < n; i++) if (labels[i] === c) a.push(i); return a; });
+    this.stats = { mean, clusters, cmean, members, ymax: ymax * 1.08 };
     const wrapW = this.cv.parentElement.clientWidth || 300;
     this.cv.style.width = Math.max(wrapW, 34 + m * 14) + 'px';
     this.draw();
@@ -192,9 +197,24 @@ export class ResidueBars {
     const g = this.geom(); const k = Math.floor((e.offsetX - g.x0) / g.bw);
     return k >= 0 && k < this.data.P.length ? k : -1;
   }
-  info(k) {
-    const { P, names } = this.data; const { mean, clusters, cmean } = this.stats;
-    return { u: P[k], name: names[P[k]] || '', mean: mean[k], perCluster: clusters.map((c, ci) => ({ c, v: cmean[ci][k] })) };
+  // index (into stats.clusters) of the cluster dot under the pointer in column k, or -1
+  pickDot(k, e) {
+    const g = this.geom(); const { cmean, ymax } = this.stats;
+    const Y = (v) => g.y1 - (v / ymax) * (g.y1 - g.y0);
+    let best = -1, bd = 7;
+    cmean.forEach((a, ci) => { const v = a[k]; if (v !== v) return; const d = Math.abs(Y(v) - e.offsetY); if (d < bd) { bd = d; best = ci; } });
+    return best;
+  }
+  info(k, dot = -1) {
+    const { P, names, dev, keys } = this.data; const { mean, clusters, cmean, members } = this.stats;
+    const m = P.length;
+    const out = { u: P[k], name: names[P[k]] || '', mean: mean[k], perCluster: clusters.map((c, ci) => ({ c, v: cmean[ci][k] })) };
+    if (dot >= 0) {
+      out.cluster = clusters[dot];
+      out.clusterMean = cmean[dot][k];
+      out.structures = members[dot].map((i) => ({ key: keys ? keys[i] : String(i), v: dev[i * m + k] })).filter((x) => x.v === x.v).sort((a, b) => b.v - a.v);
+    }
+    return out;
   }
   draw() {
     const { ctx, w, h } = setupCanvas(this.cv);
@@ -214,7 +234,9 @@ export class ResidueBars {
       if (mean[k] === mean[k]) { ctx.fillStyle = 'rgba(199,217,222,0.45)'; ctx.fillRect(x + g.bw * 0.18, Y(mean[k]), g.bw * 0.64, g.y1 - Y(mean[k])); }
       clusters.forEach((c, ci) => {
         const v = cmean[ci][k]; if (v !== v) return;
-        ctx.beginPath(); ctx.arc(x + g.bw / 2, Y(v), Math.min(3.2, g.bw * 0.28), 0, 2 * Math.PI); ctx.fillStyle = colors[c] || '#999'; ctx.fill();
+        const hot = k === this.hover && ci === this.hoverDot;
+        ctx.beginPath(); ctx.arc(x + g.bw / 2, Y(v), Math.min(hot ? 4.6 : 3.2, g.bw * (hot ? 0.4 : 0.28)), 0, 2 * Math.PI); ctx.fillStyle = colors[c] || '#999'; ctx.fill();
+        if (hot) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1; }
       });
       // residue label (rotated)
       ctx.save(); ctx.translate(x + g.bw / 2 + 3, g.y1 + 4); ctx.rotate(-Math.PI / 2);

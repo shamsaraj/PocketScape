@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4 (2026-12-05)
+
+- Link preview for LinkedIn and other sites: Open Graph tags and a 1200 × 627 preview image (`preview.png`, MR1 Trp91 with 6-formylpterin and 5-hydroxydiclofenac).
+
 ## 0.4.3 (2026-12-05)
 
 - Prepared for molspur.de/tools/pocketscape/: logo and "molspur.de" links open in the same tab; `.htaccess` makes browsers revalidate the tool's files (updates show at once).

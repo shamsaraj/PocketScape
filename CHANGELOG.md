@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5 (2026-12-07)
+
+- Anonymous usage count on molspur.de: each search (a protein whose PDB entries were found) sends one request to `count.php`, which adds 1 to a daily count in `data/usage.json` (dates and counts only; no IP address, search term or cookie). `GET count.php` returns the total. Not sent from other hosts (local copies, forks). `data/` is closed to direct web access.
+
 ## 0.4.4 (2026-12-05)
 
 - Link preview for LinkedIn and other sites: Open Graph tags and a 1200 × 627 preview image (`preview.png`, MR1 Trp91 with 6-formylpterin and 5-hydroxydiclofenac).

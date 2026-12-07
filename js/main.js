@@ -125,12 +125,19 @@ async function search(q) {
   } catch (e) { errorBox(e.message); }
 }
 
+// Anonymous usage count: only on molspur.de, one +1 per search, nothing else is sent.
+function countSearch() {
+  if (!/(^|\.)molspur\.de$/.test(location.hostname)) return;
+  try { fetch('count.php', { method: 'POST', headers: { 'X-PocketScape': 'search' }, keepalive: true }).catch(() => {}); } catch { /* ignore */ }
+}
+
 const methodClass = (m) => (/x-ray/i.test(m) ? 'xray' : /^EM$|electron/i.test(m) ? 'em' : /nmr/i.test(m) ? 'nmr' : 'other');
 
 async function selectAcc(acc, preferPdb) {
   try {
     const r = await busy('Searching the PDB…', () => call('search', { acc }));
     S.acc = acc; S.info = r.info; S.entries = r.entries; S.preferPdb = preferPdb;
+    countSearch();
     try { history.replaceState(null, '', `?q=${encodeURIComponent(preferPdb || acc)}`); } catch { /* file:// */ }
     renderDataset();
   } catch (e) { errorBox(e.message); }

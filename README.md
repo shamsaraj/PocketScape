@@ -14,6 +14,8 @@ Pocket conformations across the PDB. PocketScape collects every PDB structure of
 
 Requires Python 3 (only to serve the files; all computation runs in the browser).
 
+`count.php` is the anonymous usage counter used on molspur.de (one +1 per search, dates and counts only). The app only calls it when served from molspur.de, so local copies and forks never send anything; you can delete it when hosting PocketScape yourself.
+
 ```bash
 python3 serve.py          # opens http://localhost:8765
 ```

@@ -125,6 +125,25 @@ async function search(q) {
   } catch (e) { errorBox(e.message); }
 }
 
+// Phones: one-column layout (css), foldable cards; region, display and export start folded.
+const phoneMQ = window.matchMedia('(max-width: 760px)');
+function isPhone() { return phoneMQ.matches; }
+(function setupFoldableCards() {
+  document.querySelectorAll('.panel .card').forEach((card) => {
+    const head = card.querySelector(':scope > .card-head') || card.querySelector(':scope > h2');
+    if (!head) return;
+    card.classList.add('collapsible');
+    head.addEventListener('click', (e) => {
+      if (!isPhone() || e.target.closest('button, a, input, select, label')) return;
+      card.classList.toggle('collapsed');
+    });
+  });
+  if (isPhone()) {
+    for (const id of ['regionCard', 'displayCard']) $(id)?.classList.add('collapsed');
+    $('regionCard')?.closest('.panel')?.querySelector('.card:last-child')?.classList.add('collapsed'); // Export
+  }
+})();
+
 // Anonymous usage count: only on molspur.de, one +1 per search, nothing else is sent.
 function countSearch() {
   if (!/(^|\.)molspur\.de$/.test(location.hostname)) return;
@@ -140,6 +159,7 @@ async function selectAcc(acc, preferPdb) {
     countSearch();
     try { history.replaceState(null, '', `?q=${encodeURIComponent(preferPdb || acc)}`); } catch { /* file:// */ }
     renderDataset();
+    if (isPhone()) $('dataset').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { errorBox(e.message); }
 }
 
@@ -198,6 +218,7 @@ async function load() {
     cov.set(S.profile, S.region, S.info?.length);
     $('rLo').value = S.region.lo; $('rHi').value = S.region.hi;
     await runGlobal();
+    if (isPhone()) window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) { $('loadInfo').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 

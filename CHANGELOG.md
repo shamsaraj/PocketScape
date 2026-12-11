@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 (2026-12-11)
+
+- Phone layout (screens up to 760 px wide): one column with the search on its own row, the 3D viewer first at full width (58% of the screen height) with its toolbar below, then the panels. Cards fold with a tap on their title; Region, Display and Export start folded. After a search the page scrolls to the dataset, after loading back to the viewer. Desktop layout unchanged.
+- Start screen: "type one in the Pocket panel" instead of "on the right".
+
 ## 0.4.5 (2026-12-07)
 
 - Anonymous usage count on molspur.de: each search (a protein whose PDB entries were found) sends one request to `count.php`, which adds 1 to a daily count in `data/usage.json` (dates and counts only; no IP address, search term or cookie). `GET count.php` returns the total. Not sent from other hosts (local copies, forks). `data/` is closed to direct web access.

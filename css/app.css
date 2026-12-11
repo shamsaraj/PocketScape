@@ -171,3 +171,34 @@ body:not(.pocket) .pocket-only { display: none; }
 .tool-foot a, .tool-foot .link { color: var(--soft); }
 
 @media (max-width: 1150px) { .app { grid-template-columns: 260px 1fr 290px; } .qform { max-width: 460px; } }
+
+/* phones: one column; viewer first, panels below and foldable. Desktop layout above is unchanged. */
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  body { display: block; overflow: auto; font-size: 14px; }
+  .top { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  .brand img { height: 22px; }
+  .qform { order: 5; flex-basis: 100%; max-width: none; margin-left: 0; }
+  .qform input { font-size: 16px; } /* 16 px keeps iOS from zooming into the field */
+  .tool-back { font-size: 12px; }
+  .app { display: flex; flex-direction: column; }
+  .center { order: 0; display: grid; grid-template-columns: 100%; grid-template-rows: auto 58svh auto auto; }
+  .topbars { position: relative; left: auto; right: auto; top: auto; grid-row: 1; padding: 8px 8px 0; }
+  .viewer { position: relative; inset: auto; grid-row: 2; grid-column: 1; height: 58svh; }
+  .welcome { position: relative; inset: auto; grid-row: 2; grid-column: 1; padding: 18px 16px; overflow-y: auto; justify-content: center; }
+  .welcome h1 { font-size: 20px; }
+  .welcome p { font-size: 13.5px; }
+  .vtools { position: static; grid-row: 3; width: auto; max-width: none; margin: 8px; gap: 8px 12px; }
+  .lig2d { position: static; grid-row: 4; width: auto; margin: 0 8px 8px; }
+  .status { width: calc(100% - 32px); }
+  .left { order: 1; } .right { order: 2; }
+  .panel { overflow: visible; border: 0; padding: 10px; gap: 10px; }
+  .card.grow { flex: none; min-height: 0; }
+  .objects { max-height: 45vh; }
+  .card.collapsible > h2, .card.collapsible > .card-head { cursor: pointer; user-select: none; }
+  .card.collapsible > h2::after, .card.collapsible > .card-head h2::after { content: " ▾"; color: var(--muted); }
+  .card.collapsed > h2::after, .card.collapsed > .card-head h2::after { content: " ▸"; }
+  .card.collapsed > :not(h2):not(.card-head) { display: none !important; }
+  .card.collapsed > .card-head .muted { display: none; }
+  .tool-foot { padding: 10px 12px; }
+}
